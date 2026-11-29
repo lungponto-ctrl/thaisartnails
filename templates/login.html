@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Login Administrativo — Studio Thais Art Nails{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5 col-lg-4">
+            <div class="card-studio p-4">
+                <div class="text-center mb-4">
+                    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo" class="logo-img mb-2">
+                    <h4 class="fw-bold mb-0">Área da Thais</h4>
+                    <small class="text-muted">Acesso restrito ao painel</small>
+                </div>
+
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Usuário</label>
+                        <input type="text" name="usuario" class="form-control" required autocomplete="username">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Senha</label>
+                        <input type="password" name="senha" class="form-control" required autocomplete="current-password">
+                    </div>
+
+                    <button type="submit" class="btn btn-studio w-100">Entrar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

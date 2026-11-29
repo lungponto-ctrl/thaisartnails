@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+{% block title %}Painel Administrativo — Studio Thais Art Nails{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h2 class="fw-bold mb-0">Painel Administrativo</h2>
+            <small class="text-muted">Studio Thais Art Nails • {{ endereco_studio or 'São Caetano, Betim - MG' }}</small>
+        </div>
+        <a href="{{ url_for('index') }}" class="btn btn-outline-studio btn-sm">Ver Site Público</a>
+    </div>
+
+    {% if whatsapp_confirmacao_url %}
+    <div class="alert alert-success d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <strong>Agendamento confirmado!</strong> Envie a confirmação para <strong>{{ whatsapp_confirmacao_cliente }}</strong> no WhatsApp:
+        </div>
+        <a id="btn-enviar-wa-confirmacao"
+           href="{{ whatsapp_confirmacao_url }}"
+           target="_blank"
+           class="btn btn-sm btn-success fw-semibold">
+            Enviar Confirmação no WhatsApp
+        </a>
+    </div>
+    <script>
+        window.addEventListener('DOMContentLoaded', function () {
+            const link = document.getElementById('btn-enviar-wa-confirmacao');
+            if (link) {
+                window.open(link.href, '_blank');
+            }
+        });
+    </script>
+    {% endif %}
+
+    <!-- POSTAR NOVA FOTO OU VÍDEO -->
+    <div class="card-studio p-4 mb-5">
+        <h5 class="fw-bold mb-3">Postar Nova Foto ou Vídeo no Site Público</h5>
+        <form action="{{ url_for('admin_upload') }}" method="POST" enctype="multipart/form-data" class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label fw-semibold">Título / Descrição curta</label>
+                <input type="text" name="titulo" class="form-control" placeholder="Ex: Fibra de vidro almond com encapsulada">
+            </div>
+
+            <div class="col-md-5">
+                <label class="form-label fw-semibold">Arquivo (PNG, JPG, WEBP ou MP4/MOV/WEBM)</label>
+                <input type="file" name="arquivo" class="form-control" accept="image/*,video/*" required>
+            </div>
+
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-studio w-100">Publicar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- AGENDAMENTOS -->
+    <div class="card-studio p-4 mb-5">
+        <h5 class="fw-bold mb-3">Agendamentos Recebidos</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Cliente</th>
+                        <th>WhatsApp</th>
+                        <th>Serviço</th>
+                        <th>Data / Hora</th>
+                        <th>Status</th>
+                        <th class="text-end">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ag in agendamentos %}
+                    <tr>
+                        <td class="fw-semibold">{{ ag.cliente_nome }}</td>
+                        <td>
+                            <a href="https://wa.me/55{{ ag.cliente_whatsapp | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') }}"
+                               target="_blank" class="text-decoration-none">
+                                {{ ag.cliente_whatsapp }}
+                            </a>
+                        </td>
+                        <td>{{ ag.servico_nome }}</td>
+                        <td>{{ ag.data }} às <strong>{{ ag.horario }}</strong></td>
+                        <td>
+                            {% if ag.status == 'Confirmado' %}
+                                <span class="badge text-bg-success">Confirmado</span>
+                            {% elif ag.status == 'Concluido' %}
+                                <span class="badge text-bg-primary">Concluído</span>
+                            {% elif ag.status == 'Cancelado' %}
+                                <span class="badge text-bg-danger">Cancelado</span>
+                            {% else %}
+                                <span class="badge text-bg-warning">Pendente</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Confirmado') }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Confirmar</button>
+                                </form>
+                                <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Concluido') }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Concluir</button>
+                                </form>
+                                <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Cancelado') }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Nenhum agendamento registrado ainda.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- GERENCIAR SERVIÇOS E PREÇOS -->
+    <div class="card-studio p-4 mb-5">
+        <h5 class="fw-bold mb-3">Gerenciar Serviços e Valores</h5>
+
+        <form action="{{ url_for('adicionar_servico') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Novo Serviço</label>
+                <input type="text" name="nome" class="form-control form-control-sm" placeholder="Ex: Blindagem de Diamante" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Valor</label>
+                <input type="text" name="preco" class="form-control form-control-sm" placeholder="Ex: R$ 75,00" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Duração</label>
+                <input type="text" name="duracao" class="form-control form-control-sm" placeholder="Ex: 1h30" required>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-studio btn-sm w-100">+ Adicionar</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Nome do Serviço</th>
+                        <th style="width: 160px;">Valor</th>
+                        <th style="width: 140px;">Duração</th>
+                        <th class="text-end" style="width: 170px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in servicos %}
+                    <tr>
+                        <td>
+                            <input type="text" name="nome" value="{{ s.nome }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
+                        </td>
+                        <td>
+                            <input type="text" name="preco" value="{{ s.preco }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
+                        </td>
+                        <td>
+                            <input type="text" name="duracao" value="{{ s.duracao }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form id="form-servico-{{ s.id }}" action="{{ url_for('editar_servico', servico_id=s.id) }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-success">Salvar</button>
+                                </form>
+                                <form action="{{ url_for('excluir_servico', servico_id=s.id) }}" method="POST" onsubmit="return confirm('Deseja excluir este serviço?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- GERENCIAR GALERIA -->
+    <div class="card-studio p-4">
+        <h5 class="fw-bold mb-3">Mídias na Galeria Pública ({{ midias|length }})</h5>
+        <div class="row g-3">
+            {% for item in midias %}
+            <div class="col-6 col-md-4 col-lg-3">
+                <div class="border rounded-3 p-2 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        {% if item.tipo == 'video' %}
+                            <video src="{{ url_for('static', filename=item.caminho) }}" class="w-100 rounded-2 mb-2" style="height: 150px; object-fit: cover;" muted></video>
+                        {% else %}
+                            <img src="{{ url_for('static', filename=item.caminho) }}" alt="{{ item.titulo }}" class="w-100 rounded-2 mb-2" style="height: 150px; object-fit: cover;">
+                        {% endif %}
+                        <p class="small fw-semibold mb-1 text-truncate">{{ item.titulo }}</p>
+                    </div>
+                    <form action="{{ url_for('excluir_midia', midia_id=item.id) }}" method="POST" onsubmit="return confirm('Deseja remover este item da galeria?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger w-100">Excluir</button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

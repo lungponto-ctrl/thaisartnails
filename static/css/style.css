@@ -1,0 +1,140 @@
+:root {
+    --cor-primaria: #c96480;
+    --cor-primaria-escura: #a34762;
+    --cor-secundaria: #f9eff2;
+    --cor-dourado: #c59b57;
+    --cor-texto: #2d2427;
+    --cor-texto-suave: #6e5d62;
+    --cor-branco: #ffffff;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: var(--cor-texto);
+    background-color: #fffdfd;
+}
+
+/* Navbar, Logo e Nome do Studio ampliados */
+.navbar-studio {
+    background-color: var(--cor-branco);
+    box-shadow: 0 2px 15px rgba(201, 100, 128, 0.08);
+    padding: 12px 0;
+}
+
+.logo-img {
+    height: 84px;
+    width: auto;
+    border-radius: 12px;
+    object-fit: contain;
+}
+
+.titulo-studio-nav {
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: var(--cor-primaria-escura);
+    letter-spacing: -0.3px;
+    line-height: 1.1;
+}
+
+@media (max-width: 576px) {
+    .logo-img {
+        height: 64px;
+    }
+
+    .titulo-studio-nav {
+        font-size: 1.25rem;
+    }
+}
+
+/* Hero Section */
+.hero-section {
+    background: linear-gradient(135deg, var(--cor-secundaria) 0%, #fff7f9 100%);
+    padding: 70px 0;
+    border-bottom: 1px solid rgba(201, 100, 128, 0.12);
+}
+
+.hero-badge {
+    background-color: rgba(201, 100, 128, 0.12);
+    color: var(--cor-primaria-escura);
+    padding: 6px 14px;
+    border-radius: 50px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    display: inline-block;
+    margin-bottom: 14px;
+}
+
+/* Botões */
+.btn-studio {
+    background-color: var(--cor-primaria);
+    border-color: var(--cor-primaria);
+    color: var(--cor-branco);
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 10px 22px;
+    transition: all 0.2s ease;
+}
+
+.btn-studio:hover {
+    background-color: var(--cor-primaria-escura);
+    border-color: var(--cor-primaria-escura);
+    color: var(--cor-branco);
+    transform: translateY(-1px);
+}
+
+.btn-outline-studio {
+    border: 1.5px solid var(--cor-primaria);
+    color: var(--cor-primaria-escura);
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 10px 22px;
+}
+
+.btn-outline-studio:hover {
+    background-color: var(--cor-primaria);
+    color: var(--cor-branco);
+}
+
+/* Cards de Serviços e Galeria */
+.card-studio {
+    border: 1px solid rgba(201, 100, 128, 0.14);
+    border-radius: 16px;
+    background: var(--cor-branco);
+    box-shadow: 0 6px 20px rgba(45, 36, 39, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    overflow: hidden;
+}
+
+.card-studio:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 25px rgba(201, 100, 128, 0.12);
+}
+
+.galeria-midia {
+    width: 100%;
+    height: 270px;
+    object-fit: cover;
+    display: block;
+}
+
+.preco-tag {
+    color: var(--cor-primaria-escura);
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+/* Footer */
+footer {
+    background-color: #23191c;
+    color: #f3e8ec;
+    padding: 45px 0 25px;
+}
+
+footer a {
+    color: #f4b8c8;
+    text-decoration: none;
+}
+
+footer a:hover {
+    text-decoration: underline;
+}

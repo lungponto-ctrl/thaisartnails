@@ -1,0 +1,355 @@
+{% extends 'base.html' %}
+{% block title %}Studio Thais Art Nails — Agendamento e Portfólio{% endblock %}
+
+{% block content %}
+<!-- HERO -->
+<section class="hero-section">
+    <div class="container">
+        <div class="row align-items-center gy-4">
+            <div class="col-lg-7">
+                <span class="hero-badge">{{ endereco_studio or 'São Caetano, Betim - MG' }}</span>
+                <h1 class="display-5 fw-bold mb-3">Realce a beleza das suas unhas com elegância</h1>
+                <p class="lead mb-4" style="color: var(--cor-texto-suave);">
+                    Atendimento personalizado, biossegurança e acabamentos detalhados. Escolha seu serviço e garanta seu horário online.
+                </p>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="#agendamento" class="btn btn-studio">Agendar Horário</a>
+                    <a href="https://wa.me/{{ whatsapp_studio }}?text=Ol%C3%A1%20Thais!%20Gostaria%20de%20tirar%20uma%20d%C3%BAvida%20sobre%20atendimento."
+                       target="_blank" rel="noopener noreferrer" class="btn btn-outline-studio">
+                        Falar no WhatsApp (31) 99234-7782
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-5 text-center">
+                <img src="{{ url_for('static', filename='img/logo.png') }}"
+                     alt="Studio Thais Art Nails"
+                     class="img-fluid rounded-4 p-3 bg-white shadow-sm"
+                     style="max-height: 260px;">
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- SERVIÇOS -->
+<section id="servicos" class="py-5">
+    <div class="container">
+        <div class="text-center mb-5">
+            <h2 class="fw-bold">Serviços</h2>
+            <p class="text-muted">Qualidade e durabilidade em cada detalhe</p>
+        </div>
+
+        <div class="row g-4">
+            {% for s in servicos %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card-studio p-4 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h5 class="fw-bold mb-2">{{ s.nome }}</h5>
+                        <p class="text-muted small mb-3">Tempo médio: {{ s.duracao }}</p>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between pt-2 border-top">
+                        <span class="preco-tag">{{ s.preco }}</span>
+                        <a href="#agendamento" class="btn btn-sm btn-outline-studio">Selecionar</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- GALERIA DE FOTOS E VÍDEOS -->
+<section id="galeria" class="py-5" style="background-color: #fdf8fa;">
+    <div class="container">
+        <div class="text-center mb-5">
+            <h2 class="fw-bold">Portfólio de Trabalhos</h2>
+            <p class="text-muted">Fotos e vídeos reais feitos no Studio Thais Art Nails</p>
+        </div>
+
+        <div class="row g-4">
+            {% for item in midias %}
+            <div class="col-sm-6 col-lg-4">
+                <div class="card-studio h-100">
+                    {% if item.tipo == 'video' %}
+                        <video class="galeria-midia" controls preload="metadata">
+                            <source src="{{ url_for('static', filename=item.caminho) }}" type="video/mp4">
+                            Seu navegador não suporta reprodução de vídeo.
+                        </video>
+                    {% else %}
+                        <img src="{{ url_for('static', filename=item.caminho) }}"
+                             alt="{{ item.titulo }}"
+                             class="galeria-midia"
+                             loading="lazy">
+                    {% endif %}
+                    <div class="p-3 d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold small">{{ item.titulo }}</span>
+                        <span class="badge rounded-pill text-bg-light border">
+                            {{ 'Vídeo' if item.tipo == 'video' else 'Foto' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="col-12 text-center text-muted">
+                Nenhuma foto ou vídeo publicado ainda.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- AGENDAMENTO -->
+<section id="agendamento" class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="card-studio p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <span class="badge text-bg-light border mb-2">Agendamento via Site</span>
+                        <h2 class="fw-bold">Agende seu Horário</h2>
+                        <p class="text-muted mb-0">Atendimento em <strong>{{ endereco_studio or 'São Caetano, Betim - MG' }}</strong></p>
+                    </div>
+
+                    {% if agendamento_pendente_wa %}
+                    <!-- ETAPA OBRIGATÓRIA LOGO APÓS CLICAR EM CONFIRMAR -->
+                    <div class="border border-success rounded-4 p-4 bg-light text-center mb-4">
+                        <span class="badge text-bg-success mb-2">Etapa Obrigatória • Agendamento via Site</span>
+                        <h4 class="fw-bold mb-2">Envie sua solicitação no WhatsApp do Studio</h4>
+                        <p class="text-muted small mb-3">
+                            Para concluir o agendamento de <strong>{{ agendamento_pendente_wa.cliente_nome }}</strong>
+                            ({{ agendamento_pendente_wa.servico_nome }} em <strong>{{ agendamento_pendente_wa.data }}</strong> às <strong>{{ agendamento_pendente_wa.horario }}</strong>),
+                            clique no botão abaixo para abrir o WhatsApp com a mensagem identificada como <strong>Agendamento via Site</strong>.
+                        </p>
+
+                        <button type="button"
+                                id="btn-concluir-whatsapp"
+                                data-wa-url="{{ agendamento_pendente_wa.wa_url }}"
+                                data-concluir-url="{{ url_for('concluir_whatsapp_agendamento', agendamento_id=agendamento_pendente_wa.id) }}"
+                                class="btn btn-success btn-lg px-4 fw-semibold">
+                            Enviar Mensagem no WhatsApp e Concluir
+                        </button>
+                    </div>
+
+                    <script>
+                        document.getElementById('btn-concluir-whatsapp').addEventListener('click', function () {
+                            const waUrl = this.dataset.waUrl;
+                            const concluirUrl = this.dataset.concluirUrl;
+
+                            if (waUrl) {
+                                window.open(waUrl, '_blank', 'noopener,noreferrer');
+                            }
+
+                            if (concluirUrl) {
+                                fetch(concluirUrl, { method: 'POST', keepalive: true }).catch(function (e) {
+                                    console.error(e);
+                                });
+                            }
+
+                            this.textContent = 'WhatsApp aberto • Concluído';
+                        });
+                    </script>
+                    {% endif %}
+
+                    {% if not agendamento_pendente_wa %}
+                    <form action="{{ url_for('agendar') }}" method="POST" class="row g-3" id="form-agendamento">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Seu Nome</label>
+                            <input type="text" name="cliente_nome" class="form-control" required placeholder="Ex: Maria Clara">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Seu WhatsApp</label>
+                            <input type="text" name="cliente_whatsapp" class="form-control" required placeholder="Ex: (31) 99999-9999">
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Serviço Desejado</label>
+                            <select name="servico_nome" class="form-select" required>
+                                <option value="" selected disabled>Escolha um serviço...</option>
+                                {% for s in servicos %}
+                                    <option value="{{ s.nome }} ({{ s.preco }})">{{ s.nome }} — {{ s.preco }} ({{ s.duracao }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Data (Terça a Sábado)</label>
+                            <input type="date" id="data-agendamento" name="data" class="form-control" min="2026-01-01" max="2035-12-31" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Horários Disponíveis</label>
+                            <select id="select-horario" name="horario" class="form-select" required>
+                                <option value="" selected disabled>Escolha a data primeiro...</option>
+                                {% for h in horarios %}
+                                    <option value="{{ h }}">{{ h }} (Disponível)</option>
+                                {% endfor %}
+                            </select>
+                            <div id="resumo-horarios" class="form-text text-muted mt-1">
+                                Folga aos domingos e segundas. Selecione uma data para ver os horários.
+                            </div>
+                        </div>
+
+                        <div class="col-12 pt-2">
+                            <button type="submit" id="btn-confirmar-agendamento" class="btn btn-studio w-100 py-2">
+                                Confirmar Solicitação de Agendamento
+                            </button>
+                        </div>
+                    </form>
+
+                    <script>
+                        const HORARIOS_BASE = {{ horarios | tojson }};
+                        const inputData = document.getElementById('data-agendamento');
+                        const selectHorario = document.getElementById('select-horario');
+                        const resumoHorarios = document.getElementById('resumo-horarios');
+                        const btnConfirmar = document.getElementById('btn-confirmar-agendamento');
+                        const formAgendamento = document.getElementById('form-agendamento');
+
+                        function extrairDataPartes(dataStr) {
+                            if (!dataStr) return null;
+                            let ano, mes, dia;
+                            if (dataStr.includes('-')) {
+                                const p = dataStr.split('-');
+                                if (p.length !== 3 || p[0].length !== 4) return null;
+                                ano = Number(p[0]);
+                                mes = Number(p[1]);
+                                dia = Number(p[2]);
+                            } else if (dataStr.includes('/')) {
+                                const p = dataStr.split('/');
+                                if (p.length !== 3 || p[2].length !== 4) return null;
+                                dia = Number(p[0]);
+                                mes = Number(p[1]);
+                                ano = Number(p[2]);
+                            } else {
+                                return null;
+                            }
+                            if (!ano || !mes || !dia || ano < 2026) return null;
+                            return { ano, mes, dia };
+                        }
+
+                        function ehFolga(dataStr) {
+                            const partes = extrairDataPartes(dataStr);
+                            if (!partes) return false;
+                            const dt = new Date(partes.ano, partes.mes - 1, partes.dia);
+                            const diaSemana = dt.getDay(); // 0 = Domingo, 1 = Segunda
+                            return diaSemana === 0 || diaSemana === 1;
+                        }
+
+                        function montarOpcoes(listaHorarios, textoAjuda, ehErroFolga) {
+                            selectHorario.innerHTML = '';
+
+                            if (ehErroFolga) {
+                                const opt = document.createElement('option');
+                                opt.value = '';
+                                opt.selected = true;
+                                opt.disabled = true;
+                                opt.textContent = 'Folga aos domingos e segundas';
+                                selectHorario.appendChild(opt);
+                                selectHorario.disabled = true;
+                                if (btnConfirmar) btnConfirmar.disabled = true;
+                                resumoHorarios.className = 'form-text text-danger fw-semibold mt-1';
+                                resumoHorarios.textContent = textoAjuda;
+                                return;
+                            }
+
+                            const placeholder = document.createElement('option');
+                            placeholder.value = '';
+                            placeholder.selected = true;
+                            placeholder.disabled = true;
+                            placeholder.textContent = 'Escolha um horário disponível...';
+                            selectHorario.appendChild(placeholder);
+
+                            let livres = 0;
+                            listaHorarios.forEach(item => {
+                                const opt = document.createElement('option');
+                                opt.value = item.hora;
+                                if (item.disponivel) {
+                                    opt.textContent = `${item.hora} (Disponível)`;
+                                    livres += 1;
+                                } else {
+                                    opt.textContent = `${item.hora} (Ocupado)`;
+                                    opt.disabled = true;
+                                }
+                                selectHorario.appendChild(opt);
+                            });
+
+                            selectHorario.disabled = livres === 0;
+                            if (btnConfirmar) btnConfirmar.disabled = livres === 0;
+                            resumoHorarios.className = 'form-text text-muted mt-1';
+                            resumoHorarios.textContent = textoAjuda;
+                        }
+
+                        async function atualizarHorarios() {
+                            const valor = (inputData.value || '').trim();
+                            if (!extrairDataPartes(valor)) return;
+
+                            if (ehFolga(valor)) {
+                                montarOpcoes(
+                                    [],
+                                    'O Studio está em folga aos domingos e segundas. Escolha um dia de terça a sábado.',
+                                    true
+                                );
+                                return;
+                            }
+
+                            const listaPadrao = HORARIOS_BASE.map(h => ({ hora: h, disponivel: true }));
+
+                            try {
+                                const resp = await fetch(`/api/horarios-disponiveis?data=${encodeURIComponent(valor)}`);
+                                if (!resp.ok) {
+                                    montarOpcoes(listaPadrao, `Horários disponíveis para ${valor}.`, false);
+                                    return;
+                                }
+
+                                const dados = await resp.json();
+                                if (dados.folga) {
+                                    montarOpcoes([], dados.mensagem || 'Dia de folga do Studio.', true);
+                                    return;
+                                }
+
+                                const lista = Array.isArray(dados.horarios) && dados.horarios.length > 0
+                                    ? dados.horarios
+                                    : listaPadrao;
+
+                                const livres = lista.filter(x => x.disponivel).length;
+                                montarOpcoes(
+                                    lista,
+                                    livres > 0
+                                        ? `${livres} horário(s) disponível(is) para ${valor}.`
+                                        : `Sem horários livres para ${valor}. Escolha outra data.`,
+                                    false
+                                );
+                            } catch (e) {
+                                montarOpcoes(listaPadrao, `Horários disponíveis para ${valor}.`, false);
+                            }
+                        }
+
+                        inputData.addEventListener('change', atualizarHorarios);
+                        inputData.addEventListener('blur', atualizarHorarios);
+
+                        if (formAgendamento) {
+                            formAgendamento.addEventListener('submit', function (e) {
+                                const partes = extrairDataPartes(inputData.value);
+                                if (!partes) {
+                                    e.preventDefault();
+                                    resumoHorarios.className = 'form-text text-danger fw-semibold mt-1';
+                                    resumoHorarios.textContent = 'Selecione uma data válida a partir de 2026 (terça a sábado).';
+                                    inputData.focus();
+                                }
+                            });
+                        }
+                    </script>
+                    {% endif %}
+
+                    <div class="text-center mt-4 pt-3 border-top">
+                        <p class="small text-muted mb-2">Prefere combinar direto pelo WhatsApp?</p>
+                        <a href="https://wa.me/{{ whatsapp_studio }}?text=Ol%C3%A1%20Thais!%20Quero%20agendar%20um%20hor%C3%A1rio%20no%20Studio%20Thais%20Art%20Nails."
+                           target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-studio">
+                            Chamar (31) 99234-7782 no WhatsApp
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
