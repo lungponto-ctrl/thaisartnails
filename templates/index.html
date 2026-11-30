@@ -10,7 +10,7 @@
                 <span class="hero-badge">{{ endereco_studio or 'São Caetano, Betim - MG' }}</span>
                 <h1 class="display-5 fw-bold mb-3">Realce a beleza das suas unhas com elegância</h1>
                 <p class="lead mb-4" style="color: var(--cor-texto-suave);">
-                    Atendimento personalizado, biossegurança e acabamentos detalhados. Escolha seu serviço e garanta seu horário online.
+                    Atendimento personalizado, biossegurança e acabamentos detalhados. Escolha seus serviços e garanta seu horário online.
                 </p>
                 <div class="d-flex flex-wrap gap-3">
                     <a href="#agendamento" class="btn btn-studio">Agendar Horário</a>
@@ -48,7 +48,11 @@
                     </div>
                     <div class="d-flex align-items-center justify-content-between pt-2 border-top">
                         <span class="preco-tag">{{ s.preco }}</span>
-                        <a href="#agendamento" class="btn btn-sm btn-outline-studio">Selecionar</a>
+                        <a href="#agendamento"
+                           data-servico-nome="{{ s.nome }}"
+                           class="btn btn-sm btn-outline-studio btn-selecionar-servico">
+                            Selecionar
+                        </a>
                     </div>
                 </div>
             </div>
@@ -162,13 +166,32 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label fw-semibold">Serviço Desejado</label>
-                            <select name="servico_nome" class="form-select" required>
-                                <option value="" selected disabled>Escolha um serviço...</option>
-                                {% for s in servicos %}
-                                    <option value="{{ s.nome }} ({{ s.preco }})">{{ s.nome }} — {{ s.preco }} ({{ s.duracao }})</option>
-                                {% endfor %}
-                            </select>
+                            <label class="form-label fw-semibold d-block mb-2">Serviços Desejados (pode marcar mais de um)</label>
+                            <div class="border rounded-3 p-3 bg-light">
+                                <div class="row g-2">
+                                    {% for s in servicos %}
+                                    <div class="col-md-6">
+                                        <div class="form-check bg-white border rounded-3 px-3 py-2 h-100">
+                                            <input class="form-check-input checkbox-servico-cliente"
+                                                   type="checkbox"
+                                                   name="servicos_nomes"
+                                                   value="{{ s.nome }}"
+                                                   data-preco="{{ s.preco }}"
+                                                   data-nome="{{ s.nome }}"
+                                                   id="srv_cliente_{{ s.id }}">
+                                            <label class="form-check-label w-100 ms-1" for="srv_cliente_{{ s.id }}" style="cursor: pointer;">
+                                                <div class="fw-semibold small">{{ s.nome }}</div>
+                                                <div class="text-muted small">{{ s.preco }} • {{ s.duracao }}</div>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-2 border-top small">
+                                    <span id="resumo-servicos-cliente" class="text-muted">Nenhum serviço selecionado.</span>
+                                    <span class="fw-bold">Valor estimado: <span id="total-servicos-cliente" class="text-success">R$ 0,00</span></span>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
@@ -203,6 +226,61 @@
                         const resumoHorarios = document.getElementById('resumo-horarios');
                         const btnConfirmar = document.getElementById('btn-confirmar-agendamento');
                         const formAgendamento = document.getElementById('form-agendamento');
+                        const checkboxesServicos = Array.from(document.querySelectorAll('.checkbox-servico-cliente'));
+                        const resumoServicosCliente = document.getElementById('resumo-servicos-cliente');
+                        const totalServicosCliente = document.getElementById('total-servicos-cliente');
+
+                        function parseMoedaBr(texto) {
+                            if (!texto) return 0;
+                            const match = String(texto).match(/(\d+(?:[.,]\d{1,2})?)/);
+                            if (!match) return 0;
+                            let bruto = match[1];
+                            if (bruto.includes(',') && bruto.includes('.')) {
+                                bruto = bruto.replace(/\./g, '').replace(',', '.');
+                            } else if (bruto.includes(',')) {
+                                bruto = bruto.replace(',', '.');
+                            }
+                            const val = parseFloat(bruto);
+                            return Number.isNaN(val) ? 0 : val;
+                        }
+
+                        function formatarMoedaBr(valor) {
+                            return 'R$ ' + valor.toLocaleString('pt-BR', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2
+                            });
+                        }
+
+                        function atualizarResumoServicos() {
+                            const marcados = checkboxesServicos.filter(cb => cb.checked);
+                            const soma = marcados.reduce((acc, cb) => acc + parseMoedaBr(cb.dataset.preco), 0);
+                            totalServicosCliente.textContent = formatarMoedaBr(soma);
+
+                            if (marcados.length === 0) {
+                                resumoServicosCliente.className = 'text-muted';
+                                resumoServicosCliente.textContent = 'Nenhum serviço selecionado.';
+                            } else {
+                                resumoServicosCliente.className = 'text-dark fw-semibold';
+                                resumoServicosCliente.textContent = marcados.map(cb => cb.dataset.nome).join(' + ');
+                            }
+                        }
+
+                        checkboxesServicos.forEach(cb => {
+                            cb.addEventListener('change', atualizarResumoServicos);
+                        });
+
+                        document.querySelectorAll('.btn-selecionar-servico').forEach(btn => {
+                            btn.addEventListener('click', function () {
+                                const nomeAlvo = (this.dataset.servicoNome || '').trim().toLowerCase();
+                                const cbAlvo = checkboxesServicos.find(
+                                    cb => (cb.dataset.nome || '').trim().toLowerCase() === nomeAlvo
+                                );
+                                if (cbAlvo && !cbAlvo.checked) {
+                                    cbAlvo.checked = true;
+                                    atualizarResumoServicos();
+                                }
+                            });
+                        });
 
                         function extrairDataPartes(dataStr) {
                             if (!dataStr) return null;
@@ -328,6 +406,15 @@
 
                         if (formAgendamento) {
                             formAgendamento.addEventListener('submit', function (e) {
+                                const temServico = checkboxesServicos.some(cb => cb.checked);
+                                if (!temServico) {
+                                    e.preventDefault();
+                                    resumoServicosCliente.className = 'text-danger fw-semibold';
+                                    resumoServicosCliente.textContent = 'Selecione pelo menos um serviço antes de confirmar.';
+                                    resumoServicosCliente.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                    return;
+                                }
+
                                 const partes = extrairDataPartes(inputData.value);
                                 if (!partes) {
                                     e.preventDefault();

@@ -147,28 +147,18 @@
         </div>
 
         <!-- LANÇAR NOVO AGENDAMENTO PELO ADMIN (AUTONOMIA TOTAL) -->
-        <form action="{{ url_for('admin_adicionar_agendamento') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
-            <div class="col-md-3">
+        <form action="{{ url_for('admin_adicionar_agendamento') }}" method="POST" id="form-agendamento-admin" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <div class="col-md-4">
                 <label class="form-label small fw-semibold">Cliente</label>
                 <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
             </div>
 
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label small fw-semibold">WhatsApp</label>
                 <input type="text" name="cliente_whatsapp" class="form-control form-control-sm" placeholder="(31) 99999-9999" required>
             </div>
 
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">Serviço</label>
-                <select name="servico_nome" class="form-select form-select-sm" required>
-                    <option value="" selected disabled>Escolha o serviço...</option>
-                    {% for s in servicos %}
-                        <option value="{{ s.nome }} ({{ s.preco }})">{{ s.nome }} — {{ s.preco }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div class="col-md-2">
                 <label class="form-label small fw-semibold">Data (Qualquer dia)</label>
                 <input type="date" name="data" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
             </div>
@@ -183,7 +173,36 @@
                 </datalist>
             </div>
 
-            <div class="col-md-2">
+            <div class="col-12 mt-2">
+                <label class="form-label small fw-semibold d-block mb-1">Serviços (pode marcar mais de um)</label>
+                <div class="border rounded-3 p-2 bg-light">
+                    <div class="row g-2">
+                        {% for s in servicos %}
+                        <div class="col-sm-6 col-lg-4">
+                            <div class="form-check bg-white border rounded-2 px-3 py-1 h-100">
+                                <input class="form-check-input checkbox-servico-admin"
+                                       type="checkbox"
+                                       name="servicos_nomes"
+                                       value="{{ s.nome }}"
+                                       data-preco="{{ s.preco }}"
+                                       data-nome="{{ s.nome }}"
+                                       id="srv_admin_{{ s.id }}">
+                                <label class="form-check-label small w-100 ms-1" for="srv_admin_{{ s.id }}" style="cursor: pointer;">
+                                    <span class="fw-semibold">{{ s.nome }}</span>
+                                    <span class="text-muted">({{ s.preco }})</span>
+                                </label>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 pt-2 border-top small">
+                        <span id="resumo-servicos-admin" class="text-muted">Nenhum serviço selecionado.</span>
+                        <span class="fw-bold">Total: <span id="total-servicos-admin" class="text-success">R$ 0,00</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3 mt-2">
                 <label class="form-label small fw-semibold">Status Inicial</label>
                 <select name="status" class="form-select form-select-sm">
                     <option value="Confirmado" selected>Confirmado</option>
@@ -191,7 +210,7 @@
                 </select>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-4 mt-2">
                 <button type="submit" class="btn btn-studio btn-sm w-100">+ Agendar Cliente</button>
             </div>
         </form>
@@ -462,6 +481,60 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const checkboxesAdmin = Array.from(document.querySelectorAll('.checkbox-servico-admin'));
+        const resumoAdmin = document.getElementById('resumo-servicos-admin');
+        const totalAdmin = document.getElementById('total-servicos-admin');
+        const formAdmin = document.getElementById('form-agendamento-admin');
+
+        function parseMoedaBrAdmin(texto) {
+            if (!texto) return 0;
+            const match = String(texto).match(/(\d+(?:[.,]\d{1,2})?)/);
+            if (!match) return 0;
+            let bruto = match[1];
+            if (bruto.includes(',') && bruto.includes('.')) {
+                bruto = bruto.replace(/\./g, '').replace(',', '.');
+            } else if (bruto.includes(',')) {
+                bruto = bruto.replace(',', '.');
+            }
+            const val = parseFloat(bruto);
+            return Number.isNaN(val) ? 0 : val;
+        }
+
+        function formatarMoedaBrAdmin(valor) {
+            return 'R$ ' + valor.toLocaleString('pt-BR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function atualizarResumoAdmin() {
+            if (!resumoAdmin || !totalAdmin) return;
+            const marcados = checkboxesAdmin.filter(cb => cb.checked);
+            const soma = marcados.reduce((acc, cb) => acc + parseMoedaBrAdmin(cb.dataset.preco), 0);
+            totalAdmin.textContent = formatarMoedaBrAdmin(soma);
+
+            if (marcados.length === 0) {
+                resumoAdmin.className = 'text-muted';
+                resumoAdmin.textContent = 'Nenhum serviço selecionado.';
+            } else {
+                resumoAdmin.className = 'text-dark fw-semibold';
+                resumoAdmin.textContent = marcados.map(cb => cb.dataset.nome).join(' + ');
+            }
+        }
+
+        checkboxesAdmin.forEach(cb => cb.addEventListener('change', atualizarResumoAdmin));
+
+        if (formAdmin) {
+            formAdmin.addEventListener('submit', function (e) {
+                const temMarcado = checkboxesAdmin.some(cb => cb.checked);
+                if (!temMarcado && resumoAdmin) {
+                    e.preventDefault();
+                    resumoAdmin.className = 'text-danger fw-semibold';
+                    resumoAdmin.textContent = 'Selecione pelo menos um serviço antes de agendar.';
+                }
+            });
+        }
+
         const canvas = document.getElementById('graficoAtendidasCanceladas');
         if (canvas && typeof Chart !== 'undefined') {
             new Chart(canvas, {
@@ -496,8 +569,8 @@
                 const servico = trigger.getAttribute('data-servico') || '';
                 const data = trigger.getAttribute('data-data') || '';
                 const horario = trigger.getAttribute('data-horario') || '';
-                const confirmarUrl = trigger.getAttribute('data-confirmar-url') || '#';
-                const cancelarUrl = trigger.getAttribute('data-cancelar-url') || '#';
+                const confirmarUrl = trigger.getAttribute('data-confirmar-url') || '';
+                const cancelarUrl = trigger.getAttribute('data-cancelar-url') || '';
 
                 document.getElementById('alerta24hCliente').textContent = cliente;
                 document.getElementById('alerta24hServico').textContent = servico;

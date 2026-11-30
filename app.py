@@ -103,7 +103,6 @@ def verificar_bloqueio(data_str, horario=None):
     if not data_iso:
         return None
 
-    # Se o dia inteiro estiver bloqueado, qualquer horário fica indisponível
     bloqueio_dia = BloqueioHorario.query.filter_by(
         data=data_iso,
         horario='DIA_TODO'
@@ -139,20 +138,64 @@ def extrair_valor_moeda(texto_preco):
 
 
 def formatar_real_br(valor):
-    """Formata float para padrão brasileiro, ex: 150.0 -> '150,00'."""
+    """Formata float para padrão brasileiro, ex: 150.0 -> 'R$ 150,00'."""
     inteiro_milhar = f"{valor:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.')
     return f"R$ {inteiro_milhar}"
 
 
+def resolver_servicos_selecionados(form_data, servicos_cadastrados):
+    """
+    Lê serviços enviados por checkboxes (`servicos_nomes` ou `servicos[]`)
+    ou campo único (`servico_nome`). Retorna string formatada com ' + ' ou None.
+    """
+    selecionados = []
+    for chave in ('servicos_nomes', 'servicos[]', 'servicos'):
+        valores = [v.strip() for v in form_data.getlist(chave) if v and v.strip()]
+        if valores:
+            selecionados.extend(valores)
+
+    if not selecionados:
+        unico = (form_data.get('servico_nome') or '').strip()
+        if unico:
+            selecionados.append(unico)
+
+    if not selecionados:
+        return None
+
+    # Remove duplicatas preservando a ordem
+    unicos = []
+    vistos = set()
+    for item in selecionados:
+        chave_norm = item.lower()
+        if chave_norm not in vistos:
+            vistos.add(chave_norm)
+            unicos.append(item)
+
+    mapa_nomes = {s.nome.strip().lower(): s.nome.strip() for s in servicos_cadastrados}
+    nomes_finais = [mapa_nomes.get(item.lower(), item) for item in unicos]
+    return ' + '.join(nomes_finais)
+
+
 def obter_valor_agendamento(agendamento, mapa_servicos=None):
-    """Obtém o valor do serviço a partir do texto salvo ou do cadastro de serviços."""
-    valor = extrair_valor_moeda(agendamento.servico_nome)
-    if valor > 0:
-        return valor
-    if mapa_servicos and agendamento.servico_nome:
-        nome_limpo = re.sub(r'\s*\([^)]*\)\s*$', '', agendamento.servico_nome).strip().lower()
-        return mapa_servicos.get(nome_limpo, 0.0)
-    return 0.0
+    """
+    Soma o valor de um ou múltiplos serviços (separados por ' + ')
+    a partir do cadastro de serviços ou do valor informado no texto.
+    """
+    texto = (agendamento.servico_nome or '').strip()
+    if not texto:
+        return 0.0
+
+    partes = [p.strip() for p in texto.split(' + ') if p.strip()]
+    total = 0.0
+
+    for parte in partes:
+        nome_limpo = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
+        if mapa_servicos and nome_limpo in mapa_servicos and mapa_servicos[nome_limpo] > 0:
+            total += mapa_servicos[nome_limpo]
+        else:
+            total += extrair_valor_moeda(parte)
+
+    return total
 
 
 def interpretar_data_hora_agendamento(data_str, horario_str):
@@ -210,7 +253,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
             if horas_restantes <= 24.0:
                 msg_confirmar = (
                     f"Olá {ag.cliente_nome}! Passando para confirmar o seu atendimento no *Studio Thais Art Nails* 💅✨\n\n"
-                    f"• *Serviço:* {ag.servico_nome}\n"
+                    f"• *Serviço(s):* {ag.servico_nome}\n"
                     f"• *Data:* {ag.data}\n"
                     f"• *Horário:* {ag.horario}\n"
                     f"• *Local:* {ENDERECO_STUDIO}\n\n"
@@ -218,7 +261,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
                 )
                 msg_cancelar = (
                     f"Olá {ag.cliente_nome}! Tudo bem? Sobre o seu agendamento no *Studio Thais Art Nails*:\n\n"
-                    f"• *Serviço:* {ag.servico_nome}\n"
+                    f"• *Serviço(s):* {ag.servico_nome}\n"
                     f"• *Data:* {ag.data}\n"
                     f"• *Horário:* {ag.horario}\n\n"
                     f"Precisaremos cancelar ou reagendar este horário. Me avise por aqui para combinarmos um novo momento!"
@@ -264,7 +307,7 @@ class Agendamento(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     cliente_nome = db.Column(db.String(100), nullable=False)
     cliente_whatsapp = db.Column(db.String(30), nullable=False)
-    servico_nome = db.Column(db.String(100), nullable=False)
+    servico_nome = db.Column(db.String(300), nullable=False)
     data = db.Column(db.String(20), nullable=False)
     horario = db.Column(db.String(10), nullable=False)
     status = db.Column(db.String(20), default='Pendente')  # Pendente, Confirmado, Concluido, Cancelado
@@ -345,7 +388,7 @@ def index():
                 f"• *Origem:* Site Oficial (Agendamento Online)\n"
                 f"• *Cliente:* {ag.cliente_nome}\n"
                 f"• *WhatsApp:* {ag.cliente_whatsapp}\n"
-                f"• *Serviço:* {ag.servico_nome}\n"
+                f"• *Serviço(s):* {ag.servico_nome}\n"
                 f"• *Data:* {ag.data}\n"
                 f"• *Horário:* {ag.horario}\n"
                 f"• *Local:* {ENDERECO_STUDIO}"
@@ -417,12 +460,13 @@ def horarios_disponiveis():
 def agendar():
     nome = request.form.get('cliente_nome', '').strip()
     whatsapp = request.form.get('cliente_whatsapp', '').strip()
-    servico = request.form.get('servico_nome', '').strip()
+    servicos_cadastrados = Servico.query.order_by(Servico.id.asc()).all()
+    servico = resolver_servicos_selecionados(request.form, servicos_cadastrados)
     data = request.form.get('data', '').strip()
     horario = request.form.get('horario', '').strip()
 
     if not all([nome, whatsapp, servico, data, horario]):
-        flash('Por favor, preencha todos os campos do agendamento.', 'danger')
+        flash('Por favor, preencha todos os campos e escolha pelo menos um serviço.', 'danger')
         return redirect(url_for('index') + '#agendamento')
 
     if not data_valida_agendamento(data):
@@ -635,7 +679,8 @@ def excluir_midia(midia_id):
 def admin_adicionar_agendamento():
     nome = request.form.get('cliente_nome', '').strip()
     whatsapp = request.form.get('cliente_whatsapp', '').strip()
-    servico = request.form.get('servico_nome', '').strip()
+    servicos_cadastrados = Servico.query.order_by(Servico.id.asc()).all()
+    servico = resolver_servicos_selecionados(request.form, servicos_cadastrados)
     data = request.form.get('data', '').strip()
     horario = request.form.get('horario', '').strip()
     status_inicial = request.form.get('status', 'Confirmado').strip()
@@ -644,7 +689,7 @@ def admin_adicionar_agendamento():
         status_inicial = 'Confirmado'
 
     if not all([nome, whatsapp, servico, data, horario]):
-        flash('Preencha nome, WhatsApp, serviço, data e horário para lançar o agendamento.', 'danger')
+        flash('Preencha nome, WhatsApp, pelo menos um serviço, data e horário para lançar o agendamento.', 'danger')
         return redirect(url_for('admin'))
 
     if not data_valida_agendamento(data):
@@ -695,7 +740,7 @@ def atualizar_agendamento(agendamento_id, novo_status):
     if novo_status == 'Confirmado':
         mensagem_cliente = (
             f"Olá {agendamento.cliente_nome}! Seu agendamento via site no *Studio Thais Art Nails* está *CONFIRMADO*! 💅✨\n\n"
-            f"• *Serviço:* {agendamento.servico_nome}\n"
+            f"• *Serviço(s):* {agendamento.servico_nome}\n"
             f"• *Data:* {agendamento.data}\n"
             f"• *Horário:* {agendamento.horario}\n"
             f"• *Local:* {ENDERECO_STUDIO}\n\n"
