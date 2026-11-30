@@ -2,13 +2,44 @@
 {% block title %}Painel Administrativo — Studio Thais Art Nails{% endblock %}
 
 {% block content %}
+<style>
+    @keyframes pulsarAlerta24h {
+        0%, 100% {
+            background-color: #dc3545;
+            border-color: #dc3545;
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.75);
+            transform: scale(1);
+        }
+        50% {
+            background-color: #ff1e38;
+            border-color: #ff1e38;
+            box-shadow: 0 0 0 8px rgba(220, 53, 69, 0);
+            transform: scale(1.04);
+        }
+    }
+
+    .btn-alerta-24h {
+        color: #fff !important;
+        background-color: #dc3545;
+        border-color: #dc3545;
+        animation: pulsarAlerta24h 1.1s infinite;
+    }
+</style>
+
 <div class="container py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
             <h2 class="fw-bold mb-0">Painel Administrativo</h2>
             <small class="text-muted">Studio Thais Art Nails • {{ endereco_studio or 'São Caetano, Betim - MG' }}</small>
         </div>
-        <a href="{{ url_for('index') }}" class="btn btn-outline-studio btn-sm">Ver Site Público</a>
+        <div class="d-flex align-items-center gap-2">
+            {% if qtd_alertas_24h and qtd_alertas_24h > 0 %}
+                <span class="badge text-bg-danger py-2 px-3">
+                    {{ qtd_alertas_24h }} agendamento(s) em até 24h
+                </span>
+            {% endif %}
+            <a href="{{ url_for('index') }}" class="btn btn-outline-studio btn-sm">Ver Site Público</a>
+        </div>
     </div>
 
     {% if whatsapp_confirmacao_url %}
@@ -33,6 +64,61 @@
     </script>
     {% endif %}
 
+    <!-- RESUMO FINANCEIRO E GRÁFICO DE ATENDIDAS X CANCELADAS -->
+    <div class="card-studio p-4 mb-5">
+        <div class="mb-3">
+            <h5 class="fw-bold mb-1">Resumo de Atendimentos e Fechamento Financeiro</h5>
+            <small class="text-muted">Valores contabilizados a partir dos atendimentos concluídos na semana atual e no mês atual.</small>
+        </div>
+
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <div class="border rounded-3 p-3 bg-light h-100">
+                            <div class="small text-muted fw-semibold">Fechamento da Semana</div>
+                            <div class="fs-4 fw-bold text-success mt-1">{{ recebido_semana_fmt or 'R$ 0,00' }}</div>
+                            <small class="text-muted">Serviços concluídos na semana</small>
+                        </div>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <div class="border rounded-3 p-3 bg-light h-100">
+                            <div class="small text-muted fw-semibold">Fechamento do Mês</div>
+                            <div class="fs-4 fw-bold text-primary mt-1">{{ recebido_mes_fmt or 'R$ 0,00' }}</div>
+                            <small class="text-muted">Serviços concluídos no mês</small>
+                        </div>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <div class="border rounded-3 p-3 h-100">
+                            <div class="small text-muted fw-semibold">Clientes Atendidas</div>
+                            <div class="fs-4 fw-bold text-dark mt-1">{{ total_atendidas or 0 }}</div>
+                            <small class="text-muted">Status: Concluído</small>
+                        </div>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <div class="border rounded-3 p-3 h-100">
+                            <div class="small text-muted fw-semibold">Clientes Cancelados</div>
+                            <div class="fs-4 fw-bold text-danger mt-1">{{ total_canceladas or 0 }}</div>
+                            <small class="text-muted">Status: Cancelado</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="border rounded-3 p-3 bg-white">
+                    <div class="small fw-semibold text-center mb-2">Clientes Atendidas vs. Cancelados</div>
+                    <div style="height: 210px;">
+                        <canvas id="graficoAtendidasCanceladas"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- POSTAR NOVA FOTO OU VÍDEO -->
     <div class="card-studio p-4 mb-5">
         <h5 class="fw-bold mb-3">Postar Nova Foto ou Vídeo no Site Público</h5>
@@ -55,7 +141,61 @@
 
     <!-- AGENDAMENTOS -->
     <div class="card-studio p-4 mb-5">
-        <h5 class="fw-bold mb-3">Agendamentos Recebidos</h5>
+        <div class="mb-3">
+            <h5 class="fw-bold mb-1">Agendamentos Recebidos</h5>
+            <small class="text-muted">Lance um atendimento manual em qualquer dia (inclusive domingos, segundas ou dias bloqueados) e gerencie a agenda.</small>
+        </div>
+
+        <!-- LANÇAR NOVO AGENDAMENTO PELO ADMIN (AUTONOMIA TOTAL) -->
+        <form action="{{ url_for('admin_adicionar_agendamento') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Cliente</label>
+                <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">WhatsApp</label>
+                <input type="text" name="cliente_whatsapp" class="form-control form-control-sm" placeholder="(31) 99999-9999" required>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Serviço</label>
+                <select name="servico_nome" class="form-select form-select-sm" required>
+                    <option value="" selected disabled>Escolha o serviço...</option>
+                    {% for s in servicos %}
+                        <option value="{{ s.nome }} ({{ s.preco }})">{{ s.nome }} — {{ s.preco }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Data (Qualquer dia)</label>
+                <input type="date" name="data" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Horário</label>
+                <input type="text" name="horario" list="lista-horarios-admin" class="form-control form-control-sm" placeholder="Ex: 10:30 ou 20:00" required>
+                <datalist id="lista-horarios-admin">
+                    {% for h in horarios %}
+                        <option value="{{ h }}">
+                    {% endfor %}
+                </datalist>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Status Inicial</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Confirmado" selected>Confirmado</option>
+                    <option value="Pendente">Pendente</option>
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-studio btn-sm w-100">+ Agendar Cliente</button>
+            </div>
+        </form>
+
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
@@ -70,8 +210,14 @@
                 </thead>
                 <tbody>
                     {% for ag in agendamentos %}
-                    <tr>
-                        <td class="fw-semibold">{{ ag.cliente_nome }}</td>
+                    {% set alerta = alertas_24h.get(ag.id) if alertas_24h else None %}
+                    <tr class="{{ 'table-danger' if alerta else '' }}">
+                        <td class="fw-semibold">
+                            {{ ag.cliente_nome }}
+                            {% if alerta %}
+                                <span class="badge text-bg-danger ms-1">≤ 24h</span>
+                            {% endif %}
+                        </td>
                         <td>
                             <a href="https://wa.me/55{{ ag.cliente_whatsapp | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') }}"
                                target="_blank" class="text-decoration-none">
@@ -92,7 +238,21 @@
                             {% endif %}
                         </td>
                         <td class="text-end">
-                            <div class="d-inline-flex gap-1">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                {% if alerta %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-alerta-24h fw-semibold"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalAlerta24h"
+                                            data-cliente="{{ ag.cliente_nome }}"
+                                            data-servico="{{ ag.servico_nome }}"
+                                            data-data="{{ ag.data }}"
+                                            data-horario="{{ ag.horario }}"
+                                            data-confirmar-url="{{ alerta.wa_confirmar_url or '' }}"
+                                            data-cancelar-url="{{ alerta.wa_cancelar_url or '' }}">
+                                        Alerta 24h • WhatsApp
+                                    </button>
+                                {% endif %}
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Confirmado') }}" method="POST">
                                     <button type="submit" class="btn btn-sm btn-outline-success">Confirmar</button>
                                 </form>
@@ -108,6 +268,104 @@
                     {% else %}
                     <tr>
                         <td colspan="6" class="text-center text-muted py-4">Nenhum agendamento registrado ainda.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL DE MENSAGEM PRONTA PARA WHATSAPP (ALERTA 24H) -->
+    <div class="modal fade" id="modalAlerta24h" tabindex="-1" aria-labelledby="modalAlerta24hLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold" id="modalAlerta24hLabel">Alerta de 24h • Mensagem WhatsApp</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-1"><strong>Cliente:</strong> <span id="alerta24hCliente"></span></p>
+                    <p class="mb-1"><strong>Serviço:</strong> <span id="alerta24hServico"></span></p>
+                    <p class="mb-3"><strong>Data / Hora:</strong> <span id="alerta24hDataHora"></span></p>
+                    <p class="small text-muted mb-3">
+                        Escolha qual mensagem pronta deseja enviar direto para o WhatsApp da cliente:
+                    </p>
+                    <div class="d-grid gap-2">
+                        <a id="btnWaConfirmar24h" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success fw-semibold">
+                            Enviar Confirmação no WhatsApp
+                        </a>
+                        <a id="btnWaCancelar24h" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger fw-semibold">
+                            Enviar Cancelamento no WhatsApp
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOQUEIO DE HORÁRIOS -->
+    <div class="card-studio p-4 mb-5">
+        <div class="mb-3">
+            <h5 class="fw-bold mb-1">Bloqueio de Horários</h5>
+            <small class="text-muted">Bloqueie um horário específico ou o dia inteiro caso não possa atender.</small>
+        </div>
+
+        <form action="{{ url_for('adicionar_bloqueio') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Data</label>
+                <input type="date" name="data" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Horário</label>
+                <select name="horario" class="form-select form-select-sm" required>
+                    <option value="" selected disabled>Escolha...</option>
+                    <option value="DIA_TODO">Dia inteiro</option>
+                    {% for h in horarios %}
+                        <option value="{{ h }}">{{ h }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Motivo (opcional)</label>
+                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Ex: Compromisso pessoal, consulta...">
+            </div>
+
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-studio btn-sm w-100">Bloquear</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Data</th>
+                        <th>Horário</th>
+                        <th>Motivo</th>
+                        <th class="text-end">Ação</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bloqueios %}
+                    <tr>
+                        <td class="fw-semibold">{{ b.data }}</td>
+                        <td>
+                            <span class="badge text-bg-secondary">
+                                {{ 'Dia inteiro' if b.horario == 'DIA_TODO' else b.horario }}
+                            </span>
+                        </td>
+                        <td class="text-muted small">{{ b.motivo or 'Indisponível' }}</td>
+                        <td class="text-end">
+                            <form action="{{ url_for('excluir_bloqueio', bloqueio_id=b.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deseja desbloquear este horário?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Desbloquear</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-3">Nenhum horário bloqueado no momento.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -200,4 +458,60 @@
         </div>
     </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const canvas = document.getElementById('graficoAtendidasCanceladas');
+        if (canvas && typeof Chart !== 'undefined') {
+            new Chart(canvas, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Clientes Atendidas', 'Clientes Cancelados'],
+                    datasets: [{
+                        data: [{{ total_atendidas or 0 }}, {{ total_canceladas or 0 }}],
+                        backgroundColor: ['#198754', '#dc3545'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        const modalAlerta = document.getElementById('modalAlerta24h');
+        if (modalAlerta) {
+            modalAlerta.addEventListener('show.bs.modal', function (event) {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const cliente = trigger.getAttribute('data-cliente') || '';
+                const servico = trigger.getAttribute('data-servico') || '';
+                const data = trigger.getAttribute('data-data') || '';
+                const horario = trigger.getAttribute('data-horario') || '';
+                const confirmarUrl = trigger.getAttribute('data-confirmar-url') || '#';
+                const cancelarUrl = trigger.getAttribute('data-cancelar-url') || '#';
+
+                document.getElementById('alerta24hCliente').textContent = cliente;
+                document.getElementById('alerta24hServico').textContent = servico;
+                document.getElementById('alerta24hDataHora').textContent = `${data} às ${horario}`;
+
+                const btnConfirmar = document.getElementById('btnWaConfirmar24h');
+                const btnCancelar = document.getElementById('btnWaCancelar24h');
+
+                btnConfirmar.href = confirmarUrl || '#';
+                btnCancelar.href = cancelarUrl || '#';
+                btnConfirmar.classList.toggle('disabled', !confirmarUrl);
+                btnCancelar.classList.toggle('disabled', !cancelarUrl);
+            });
+        }
+    });
+</script>
 {% endblock %}
