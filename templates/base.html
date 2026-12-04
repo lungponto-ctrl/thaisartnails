@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Studio Thais Art Nails{% endblock %}</title>
+    <title>{% block title %}Thais Lima | Nail Designer{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
@@ -12,8 +12,8 @@
 <nav class="navbar navbar-expand-lg navbar-studio sticky-top">
     <div class="container">
         <a class="navbar-brand d-flex align-items-center gap-3" href="{{ url_for('index') }}">
-            <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo Studio Thais Art Nails" class="logo-img shadow-sm">
-            <span class="titulo-studio-nav">Studio Thais Art Nails</span>
+            <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo Thais Lima | Nail Designer" class="logo-img shadow-sm">
+            <span class="titulo-studio-nav">Thais Lima | Nail Designer</span>
         </a>
 
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuPrincipal">
@@ -57,8 +57,8 @@
     <div class="container">
         <div class="row gy-4">
             <div class="col-md-6">
-                <h5 class="fw-bold mb-2">Studio Thais Art Nails</h5>
-                <p class="mb-1 small">Especialista em unhas, alongamentos e nail art com cuidado e acabamento impecável.</p>
+                <h5 class="fw-bold mb-2">Thais Lima | Nail Designer</h5>
+                <p class="mb-1 small">Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação.</p>
                 <p class="mb-0 small"><strong>Localização:</strong> {{ endereco_studio or 'São Caetano, Betim - MG' }}</p>
             </div>
             <div class="col-md-6 text-md-end">
@@ -66,7 +66,7 @@
                     <strong>WhatsApp:</strong>
                     <a href="https://wa.me/5531992347782" target="_blank">(31) 99234-7782</a>
                 </p>
-                <p class="mb-0 small text-secondary">© 2026 Studio Thais Art Nails — Todos os direitos reservados.</p>
+                <p class="mb-0 small text-secondary">© 2026 Thais Lima | Nail Designer — Todos os direitos reservados.</p>
             </div>
         </div>
     </div>

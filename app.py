@@ -252,7 +252,8 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
             horas_restantes = (dt_ag - agora).total_seconds() / 3600.0
             if horas_restantes <= 24.0:
                 msg_confirmar = (
-                    f"Olá {ag.cliente_nome}! Passando para confirmar o seu atendimento no *Studio Thais Art Nails* 💅✨\n\n"
+                    f"Olá {ag.cliente_nome}! Passando para confirmar o seu atendimento em *Thais Lima | Nail Designer* 💅✨\n"
+                    f"_Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação._\n\n"
                     f"• *Serviço(s):* {ag.servico_nome}\n"
                     f"• *Data:* {ag.data}\n"
                     f"• *Horário:* {ag.horario}\n"
@@ -260,7 +261,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
                     f"Podemos confirmar sua presença?"
                 )
                 msg_cancelar = (
-                    f"Olá {ag.cliente_nome}! Tudo bem? Sobre o seu agendamento no *Studio Thais Art Nails*:\n\n"
+                    f"Olá {ag.cliente_nome}! Tudo bem? Sobre o seu agendamento em *Thais Lima | Nail Designer*:\n\n"
                     f"• *Serviço(s):* {ag.servico_nome}\n"
                     f"• *Data:* {ag.data}\n"
                     f"• *Horário:* {ag.horario}\n\n"
@@ -384,7 +385,8 @@ def index():
         ag = Agendamento.query.get(pendente_id)
         if ag and not ag.enviado_whatsapp and ag.status != 'Cancelado':
             mensagem_studio = (
-                f"🌐 *AGENDAMENTO VIA SITE* — Studio Thais Art Nails\n\n"
+                f"🌐 *AGENDAMENTO VIA SITE* — Thais Lima | Nail Designer\n"
+                f"_Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação._\n\n"
                 f"• *Origem:* Site Oficial (Agendamento Online)\n"
                 f"• *Cliente:* {ag.cliente_nome}\n"
                 f"• *WhatsApp:* {ag.cliente_whatsapp}\n"
@@ -431,7 +433,7 @@ def horarios_disponiveis():
         return jsonify({
             'data': data_iso,
             'folga': True,
-            'mensagem': f'O Studio Thais Art Nails está em folga na {dia_folga}. Atendimento de terça a sábado.',
+            'mensagem': f'Thais Lima | Nail Designer está em folga na {dia_folga}. Atendimento de terça a sábado.',
             'horarios': []
         })
 
@@ -475,7 +477,7 @@ def agendar():
 
     dia_folga = verificar_folga(data)
     if dia_folga:
-        flash(f'Não há atendimento na {dia_folga} (folga do Studio). Escolha um dia de terça a sábado!', 'warning')
+        flash(f'Não há atendimento na {dia_folga} (folga). Escolha um dia de terça a sábado!', 'warning')
         return redirect(url_for('index') + '#agendamento')
 
     data_iso = normalizar_data_iso(data)
@@ -626,7 +628,7 @@ def excluir_bloqueio(bloqueio_id):
 @app.route('/admin/upload', methods=['POST'])
 @login_required
 def admin_upload():
-    titulo = request.form.get('titulo', '').strip() or 'Trabalho Studio Thais Art Nails'
+    titulo = request.form.get('titulo', '').strip() or 'Trabalho Thais Lima | Nail Designer'
     arquivo = request.files.get('arquivo')
 
     if not arquivo or arquivo.filename == '':
@@ -739,7 +741,8 @@ def atualizar_agendamento(agendamento_id, novo_status):
 
     if novo_status == 'Confirmado':
         mensagem_cliente = (
-            f"Olá {agendamento.cliente_nome}! Seu agendamento via site no *Studio Thais Art Nails* está *CONFIRMADO*! 💅✨\n\n"
+            f"Olá {agendamento.cliente_nome}! Seu agendamento via site em *Thais Lima | Nail Designer* está *CONFIRMADO*! 💅✨\n"
+            f"_Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação._\n\n"
             f"• *Serviço(s):* {agendamento.servico_nome}\n"
             f"• *Data:* {agendamento.data}\n"
             f"• *Horário:* {agendamento.horario}\n"

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Studio Thais Art Nails — Agendamento e Portfólio{% endblock %}
+{% block title %}Thais Lima | Nail Designer — Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação.{% endblock %}
 
 {% block content %}
 <!-- HERO -->
@@ -8,7 +8,10 @@
         <div class="row align-items-center gy-4">
             <div class="col-lg-7">
                 <span class="hero-badge">{{ endereco_studio or 'São Caetano, Betim - MG' }}</span>
-                <h1 class="display-5 fw-bold mb-3">Realce a beleza das suas unhas com elegância</h1>
+                <h1 class="display-5 fw-bold mb-2">Thais Lima | Nail Designer</h1>
+                <p class="fw-semibold fs-5 mb-3" style="color: var(--cor-texto-suave);">
+                    Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação.
+                </p>
                 <p class="lead mb-4" style="color: var(--cor-texto-suave);">
                     Atendimento personalizado, biossegurança e acabamentos detalhados. Escolha seus serviços e garanta seu horário online.
                 </p>
@@ -22,7 +25,7 @@
             </div>
             <div class="col-lg-5 text-center">
                 <img src="{{ url_for('static', filename='img/logo.png') }}"
-                     alt="Studio Thais Art Nails"
+                     alt="Thais Lima | Nail Designer"
                      class="img-fluid rounded-4 p-3 bg-white shadow-sm"
                      style="max-height: 260px;">
             </div>
@@ -35,7 +38,7 @@
     <div class="container">
         <div class="text-center mb-5">
             <h2 class="fw-bold">Serviços</h2>
-            <p class="text-muted">Qualidade e durabilidade em cada detalhe</p>
+            <p class="text-muted">Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação.</p>
         </div>
 
         <div class="row g-4">
@@ -66,7 +69,7 @@
     <div class="container">
         <div class="text-center mb-5">
             <h2 class="fw-bold">Portfólio de Trabalhos</h2>
-            <p class="text-muted">Fotos e vídeos reais feitos no Studio Thais Art Nails</p>
+            <p class="text-muted">Fotos e vídeos reais feitos por Thais Lima | Nail Designer</p>
         </div>
 
         <div class="row g-4">
@@ -117,7 +120,7 @@
                     <!-- ETAPA OBRIGATÓRIA LOGO APÓS CLICAR EM CONFIRMAR -->
                     <div class="border border-success rounded-4 p-4 bg-light text-center mb-4">
                         <span class="badge text-bg-success mb-2">Etapa Obrigatória • Agendamento via Site</span>
-                        <h4 class="fw-bold mb-2">Envie sua solicitação no WhatsApp do Studio</h4>
+                        <h4 class="fw-bold mb-2">Envie sua solicitação no WhatsApp</h4>
                         <p class="text-muted small mb-3">
                             Para concluir o agendamento de <strong>{{ agendamento_pendente_wa.cliente_nome }}</strong>
                             ({{ agendamento_pendente_wa.servico_nome }} em <strong>{{ agendamento_pendente_wa.data }}</strong> às <strong>{{ agendamento_pendente_wa.horario }}</strong>),
@@ -363,7 +366,7 @@
                             if (ehFolga(valor)) {
                                 montarOpcoes(
                                     [],
-                                    'O Studio está em folga aos domingos e segundas. Escolha um dia de terça a sábado.',
+                                    'Atendimento de terça a sábado (folga aos domingos e segundas).',
                                     true
                                 );
                                 return;
@@ -380,7 +383,7 @@
 
                                 const dados = await resp.json();
                                 if (dados.folga) {
-                                    montarOpcoes([], dados.mensagem || 'Dia de folga do Studio.', true);
+                                    montarOpcoes([], dados.mensagem || 'Dia de folga.', true);
                                     return;
                                 }
 
@@ -429,7 +432,7 @@
 
                     <div class="text-center mt-4 pt-3 border-top">
                         <p class="small text-muted mb-2">Prefere combinar direto pelo WhatsApp?</p>
-                        <a href="https://wa.me/{{ whatsapp_studio }}?text=Ol%C3%A1%20Thais!%20Quero%20agendar%20um%20hor%C3%A1rio%20no%20Studio%20Thais%20Art%20Nails."
+                        <a href="https://wa.me/{{ whatsapp_studio }}?text=Ol%C3%A1%20Thais!%20Quero%20agendar%20um%20hor%C3%A1rio%20com%20Thais%20Lima%20%7C%20Nail%20Designer."
                            target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-studio">
                             Chamar (31) 99234-7782 no WhatsApp
                         </a>
