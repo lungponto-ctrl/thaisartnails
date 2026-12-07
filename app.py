@@ -27,7 +27,7 @@ os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
 
 ALLOWED_IMAGES = {'png', 'jpg', 'jpeg', 'webp'}
 ALLOWED_VIDEOS = {'mp4', 'mov', 'webm'}
-HORARIOS_PADRAO = ['09:00', '10:30', '13:00', '14:30', '16:00', '17:30', '19:00']
+HORARIOS_PADRAO = ['08:30', '09:00', '10:30', '13:00', '14:30', '16:00', '17:30', '19:00']
 
 db = SQLAlchemy(app)
 ph = PasswordHasher()
@@ -174,6 +174,81 @@ def resolver_servicos_selecionados(form_data, servicos_cadastrados):
     mapa_nomes = {s.nome.strip().lower(): s.nome.strip() for s in servicos_cadastrados}
     nomes_finais = [mapa_nomes.get(item.lower(), item) for item in unicos]
     return ' + '.join(nomes_finais)
+
+
+def extrair_duracao_minutos(texto_duracao):
+    """Converte textos como '2h30', '1h', '45min', '90' em minutos."""
+    if not texto_duracao:
+        return 60
+    t = str(texto_duracao).strip().lower()
+    minutos = 0
+    match_h = re.search(r'(\d+)\s*h', t)
+    match_m = re.search(r'(\d+)\s*(?:m|min)', t)
+
+    if match_h:
+        minutos += int(match_h.group(1)) * 60
+        resto_apos_h = t[match_h.end():].strip()
+        if match_m:
+            minutos += int(match_m.group(1))
+        elif resto_apos_h.isdigit():
+            minutos += int(resto_apos_h)
+    elif match_m:
+        minutos += int(match_m.group(1))
+    elif t.isdigit():
+        minutos += int(t)
+
+    return minutos if minutos > 0 else 60
+
+
+def horario_para_minutos(horario_str):
+    """Converte 'HH:MM' para minutos desde 00:00."""
+    match = re.search(r'(\d{1,2}):(\d{2})', str(horario_str or '').strip())
+    if not match:
+        return None
+    return int(match.group(1)) * 60 + int(match.group(2))
+
+
+def calcular_duracao_servicos_texto(servico_texto, servicos_cadastrados):
+    """Soma a duração (em minutos) de todos os serviços presentes em 'Serv 1 + Serv 2'."""
+    if not servico_texto:
+        return 60
+    mapa_duracoes = {
+        s.nome.strip().lower(): extrair_duracao_minutos(s.duracao)
+        for s in servicos_cadastrados
+    }
+    partes = [p.strip() for p in servico_texto.split(' + ') if p.strip()]
+    total = 0
+    for parte in partes:
+        nome_limpo = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
+        total += mapa_duracoes.get(nome_limpo, 60)
+    return total if total > 0 else 60
+
+
+def calcular_intervalos_ocupados(data_raw, data_iso, servicos_cadastrados):
+    """Retorna lista de tuplas (inicio_min, fim_min) de agendamentos ativos no dia."""
+    ocupados = Agendamento.query.filter(
+        Agendamento.data.in_([data_raw, data_iso]),
+        Agendamento.status != 'Cancelado'
+    ).all()
+
+    intervalos = []
+    for ag in ocupados:
+        ini = horario_para_minutos(ag.horario)
+        if ini is not None:
+            dur = calcular_duracao_servicos_texto(ag.servico_nome, servicos_cadastrados)
+            intervalos.append((ini, ini + dur))
+    return intervalos
+
+
+def intervalo_tem_conflito(inicio_min, duracao_min, intervalos_ocupados):
+    """Verifica se [inicio_min, inicio_min + duracao_min) sobrepõe algum intervalo ocupado."""
+    if inicio_min is None:
+        return False
+    fim_min = inicio_min + max(1, duracao_min)
+    for ini_oc, fim_oc in intervalos_ocupados:
+        if inicio_min < fim_oc and ini_oc < fim_min:
+            return True
+    return False
 
 
 def obter_valor_agendamento(agendamento, mapa_servicos=None):
@@ -437,19 +512,20 @@ def horarios_disponiveis():
             'horarios': []
         })
 
-    ocupados = Agendamento.query.filter(
-        Agendamento.data.in_([data_raw, data_iso]),
-        Agendamento.status != 'Cancelado'
-    ).all()
-    horas_ocupadas = {ag.horario for ag in ocupados}
+    servicos_cadastrados = Servico.query.order_by(Servico.id.asc()).all()
+    intervalos_ocupados = calcular_intervalos_ocupados(data_raw, data_iso, servicos_cadastrados)
+    servicos_query = request.args.get('servicos', '').strip()
+    duracao_desejada = calcular_duracao_servicos_texto(servicos_query, servicos_cadastrados) if servicos_query else 1
 
-    lista = [
-        {
+    lista = []
+    for h in HORARIOS_PADRAO:
+        ini_slot = horario_para_minutos(h)
+        conflito_agenda = intervalo_tem_conflito(ini_slot, duracao_desejada, intervalos_ocupados)
+        bloqueado_manual = verificar_bloqueio(data_iso, h) is not None
+        lista.append({
             'hora': h,
-            'disponivel': (h not in horas_ocupadas) and (verificar_bloqueio(data_iso, h) is None)
-        }
-        for h in HORARIOS_PADRAO
-    ]
+            'disponivel': (not conflito_agenda) and (not bloqueado_manual)
+        })
     return jsonify({
         'data': data_iso,
         'folga': False,
@@ -481,14 +557,16 @@ def agendar():
         return redirect(url_for('index') + '#agendamento')
 
     data_iso = normalizar_data_iso(data)
-    ocupado = Agendamento.query.filter(
-        Agendamento.data.in_([data, data_iso]),
-        Agendamento.horario == horario,
-        Agendamento.status != 'Cancelado'
-    ).first()
+    intervalos_ocupados = calcular_intervalos_ocupados(data, data_iso, servicos_cadastrados)
+    inicio_novo = horario_para_minutos(horario)
+    duracao_nova = calcular_duracao_servicos_texto(servico, servicos_cadastrados)
 
-    if ocupado:
-        flash(f'O horário das {horario} no dia {data} já está reservado. Escolha outro horário!', 'warning')
+    if intervalo_tem_conflito(inicio_novo, duracao_nova, intervalos_ocupados):
+        flash(
+            f'O horário das {horario} no dia {data} entra em conflito com outro atendimento em andamento '
+            f'(duração estimada de {duracao_nova} min). Escolha outro horário!',
+            'warning'
+        )
         return redirect(url_for('index') + '#agendamento')
 
     bloqueio = verificar_bloqueio(data_iso, horario)
@@ -700,15 +778,18 @@ def admin_adicionar_agendamento():
 
     data_iso = normalizar_data_iso(data)
 
-    # Autonomia total do admin: permite lançar em qualquer dia (inclusive folga ou bloqueio)
-    ocupado = Agendamento.query.filter(
-        Agendamento.data.in_([data, data_iso]),
-        Agendamento.horario == horario,
-        Agendamento.status != 'Cancelado'
-    ).first()
+    # Autonomia total do admin: permite lançar em qualquer dia (inclusive folga ou bloqueio),
+    # mas alerta se houver sobreposição com outro atendimento ativo no mesmo intervalo.
+    intervalos_ocupados = calcular_intervalos_ocupados(data, data_iso, servicos_cadastrados)
+    inicio_novo = horario_para_minutos(horario)
+    duracao_nova = calcular_duracao_servicos_texto(servico, servicos_cadastrados)
 
-    if ocupado:
-        flash(f'Já existe um agendamento ativo às {horario} no dia {data_iso} ({ocupado.cliente_nome}).', 'warning')
+    if intervalo_tem_conflito(inicio_novo, duracao_nova, intervalos_ocupados):
+        flash(
+            f'Atenção: o horário das {horario} no dia {data_iso} (duração de {duracao_nova} min) '
+            f'sobrepõe outro atendimento ativo no mesmo dia.',
+            'warning'
+        )
         return redirect(url_for('admin'))
 
     novo = Agendamento(
