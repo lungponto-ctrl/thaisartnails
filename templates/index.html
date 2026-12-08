@@ -215,6 +215,20 @@
                             </div>
                         </div>
 
+                        <!-- MENSAGEM PRÓXIMA AO BOTÃO DE CONFIRMAR -->
+                        {% with messages = get_flashed_messages(with_categories=true) %}
+                        {% if messages %}
+                        <div id="mensagens-sistema" class="col-12 pt-1">
+                            {% for category, message in messages %}
+                            <div class="alert alert-{{ category if category in ['success', 'warning', 'danger', 'info'] else 'info' }} alert-dismissible fade show rounded-4 shadow-sm mb-0" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fechar"></button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% endwith %}
+
                         <div class="col-12 pt-2">
                             <button type="submit" id="btn-confirmar-agendamento" class="btn btn-studio w-100 py-2">
                                 Confirmar Solicitação de Agendamento

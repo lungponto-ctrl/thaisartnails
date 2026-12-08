@@ -50,6 +50,10 @@ def limpar_fone_br(fone):
     return digitos
 
 
+def normalizar_nome_cliente(nome):
+    return ' '.join((nome or '').strip().lower().split())
+
+
 def montar_link_whatsapp(fone_raw, mensagem):
     fone = limpar_fone_br(fone_raw)
     if not fone:
@@ -162,7 +166,6 @@ def resolver_servicos_selecionados(form_data, servicos_cadastrados):
     if not selecionados:
         return None
 
-    # Remove duplicatas preservando a ordem
     unicos = []
     vistos = set()
     for item in selecionados:
@@ -287,7 +290,73 @@ def interpretar_data_hora_agendamento(data_str, horario_str):
         return None
 
 
-def calcular_metricas_e_alertas_admin(agendamentos, servicos):
+def buscar_pendencia_aberta(nome, whatsapp):
+    """Retorna um registro ContaReceber 'Em aberto' se nome ou telefone baterem."""
+    fone_limpo = limpar_fone_br(whatsapp)
+    nome_norm = normalizar_nome_cliente(nome)
+
+    contas_abertas = ContaReceber.query.filter_by(status='Em aberto').all()
+    for conta in contas_abertas:
+        fone_conta = limpar_fone_br(conta.cliente_whatsapp)
+        nome_conta = normalizar_nome_cliente(conta.cliente_nome)
+
+        mesmo_fone = bool(fone_limpo and fone_conta and fone_limpo == fone_conta)
+        mesmo_nome = bool(nome_norm and nome_conta and nome_norm == nome_conta)
+
+        if mesmo_fone or mesmo_nome:
+            return conta
+    return None
+
+
+def processar_contas_receber_admin():
+    """Prepara lista de Contas a Receber, total a receber e alerta de vencidas."""
+    hoje_str = datetime.now().strftime('%Y-%m-%d')
+    contas = ContaReceber.query.order_by(
+        ContaReceber.status.asc(),
+        ContaReceber.data_prevista.asc(),
+        ContaReceber.id.desc()
+    ).all()
+
+    total_a_receber = 0.0
+    total_vencido = 0.0
+    qtd_vencidos = 0
+    itens = []
+
+    for conta in contas:
+        valor = float(conta.valor or 0.0)
+        data_iso = normalizar_data_iso(conta.data_prevista)
+        em_aberto = (conta.status or '').strip() == 'Em aberto'
+        vencido = bool(em_aberto and data_iso and data_iso < hoje_str)
+
+        if em_aberto:
+            total_a_receber += valor
+            if vencido:
+                total_vencido += valor
+                qtd_vencidos += 1
+
+        msg_lembrete = (
+            f"Olá {conta.cliente_nome}! Passando para lembrar sobre o valor pendente de "
+            f"*{formatar_real_br(valor)}* com previsão para *{conta.data_prevista}* "
+            f"em *Thais Lima | Nail Designer* 💅✨."
+        )
+
+        itens.append({
+            'obj': conta,
+            'data_iso': data_iso,
+            'valor_fmt': formatar_real_br(valor),
+            'vencido': vencido,
+            'wa_cobranca_url': montar_link_whatsapp(conta.cliente_whatsapp, msg_lembrete),
+        })
+
+    return {
+        'contas_receber': itens,
+        'total_a_receber_fmt': formatar_real_br(total_a_receber),
+        'total_vencido_fmt': formatar_real_br(total_vencido),
+        'qtd_contas_vencidas': qtd_vencidos,
+    }
+
+
+def calcular_metricas_e_alertas_admin(agendamentos, servicos, contas_receber=None):
     """Calcula atendidas, canceladas, fechamento semanal/mensal e alertas de 24h."""
     agora = datetime.now()
     inicio_semana = (agora - timedelta(days=agora.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -305,25 +374,45 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
     recebido_semana = 0.0
     recebido_mes = 0.0
     alertas_24h = {}
+    valores_agendamentos = {}
+    ids_agendamentos_pagos_em_conta = set()
+
+    if contas_receber:
+        for conta in contas_receber:
+            if (conta.status or '').strip() == 'Pago':
+                valor_pago = float(conta.valor or 0.0)
+                dt_pag = interpretar_data_hora_agendamento(conta.data_pagamento, '12:00') or conta.criado_em
+                if dt_pag:
+                    if inicio_semana <= dt_pag < fim_semana:
+                        recebido_semana += valor_pago
+                    if inicio_mes <= dt_pag < inicio_proximo_mes:
+                        recebido_mes += valor_pago
+                if conta.agendamento_id:
+                    ids_agendamentos_pagos_em_conta.add(conta.agendamento_id)
 
     for ag in agendamentos:
         status_norm = (ag.status or '').strip()
         dt_ag = interpretar_data_hora_agendamento(ag.data, ag.horario)
+        valor = obter_valor_agendamento(ag, mapa_servicos)
+        valores_agendamentos[ag.id] = {
+            'valor_num': valor,
+            'valor_fmt': formatar_real_br(valor),
+        }
 
         if status_norm == 'Concluido':
             total_atendidas += 1
-            valor = obter_valor_agendamento(ag, mapa_servicos)
-            data_ref = dt_ag or ag.criado_em
-            if data_ref:
-                if inicio_semana <= data_ref < fim_semana:
-                    recebido_semana += valor
-                if inicio_mes <= data_ref < inicio_proximo_mes:
-                    recebido_mes += valor
+            # Evita somar duas vezes se o mesmo agendamento já foi quitado via ContaReceber
+            if ag.id not in ids_agendamentos_pagos_em_conta:
+                data_ref = dt_ag or ag.criado_em
+                if data_ref:
+                    if inicio_semana <= data_ref < fim_semana:
+                        recebido_semana += valor
+                    if inicio_mes <= data_ref < inicio_proximo_mes:
+                        recebido_mes += valor
         elif status_norm == 'Cancelado':
             total_canceladas += 1
 
-        # Alerta piscando em vermelho quando faltar até 24h para agendamentos em aberto
-        if status_norm not in ['Concluido', 'Cancelado'] and dt_ag is not None:
+        if status_norm not in ['Concluido', 'Cancelado', 'Aguardando Pagamento'] and dt_ag is not None:
             horas_restantes = (dt_ag - agora).total_seconds() / 3600.0
             if horas_restantes <= 24.0:
                 msg_confirmar = (
@@ -358,6 +447,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos):
         'recebido_mes_fmt': formatar_real_br(recebido_mes),
         'alertas_24h': alertas_24h,
         'qtd_alertas_24h': len(alertas_24h),
+        'valores_agendamentos': valores_agendamentos,
     }
 
 
@@ -386,7 +476,7 @@ class Agendamento(db.Model):
     servico_nome = db.Column(db.String(300), nullable=False)
     data = db.Column(db.String(20), nullable=False)
     horario = db.Column(db.String(10), nullable=False)
-    status = db.Column(db.String(20), default='Pendente')  # Pendente, Confirmado, Concluido, Cancelado
+    status = db.Column(db.String(20), default='Pendente')  # Pendente, Confirmado, Concluido, Cancelado, Aguardando Pagamento
     enviado_whatsapp = db.Column(db.Boolean, default=False)
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -396,6 +486,20 @@ class BloqueioHorario(db.Model):
     data = db.Column(db.String(20), nullable=False)       # YYYY-MM-DD
     horario = db.Column(db.String(20), nullable=False)    # Ex: '10:30' ou 'DIA_TODO'
     motivo = db.Column(db.String(120), nullable=True)
+    criado_em = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class ContaReceber(db.Model):
+    __tablename__ = 'conta_receber'
+    id = db.Column(db.Integer, primary_key=True)
+    agendamento_id = db.Column(db.Integer, db.ForeignKey('agendamento.id'), nullable=True)
+    cliente_nome = db.Column(db.String(120), nullable=False)
+    cliente_whatsapp = db.Column(db.String(30), nullable=False)
+    valor = db.Column(db.Float, nullable=False, default=0.0)
+    data_prevista = db.Column(db.String(20), nullable=False)  # YYYY-MM-DD
+    descricao = db.Column(db.String(200), nullable=True)
+    status = db.Column(db.String(20), default='Em aberto')  # 'Em aberto' ou 'Pago'
+    data_pagamento = db.Column(db.String(20), nullable=True)
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
 
 
@@ -545,16 +649,27 @@ def agendar():
 
     if not all([nome, whatsapp, servico, data, horario]):
         flash('Por favor, preencha todos os campos e escolha pelo menos um serviço.', 'danger')
-        return redirect(url_for('index') + '#agendamento')
+        return redirect(url_for('index') + '#mensagens-sistema')
+
+    pendencia = buscar_pendencia_aberta(nome, whatsapp)
+    if pendencia:
+        valor_fmt = formatar_real_br(float(pendencia.valor or 0.0))
+        flash(
+            f'Oi, {nome}! Que bom ter você por aqui. 💅✨ Antes de confirmarmos um novo horário online, '
+            f'notamos que ficou um acerto em aberto de {valor_fmt} (previsto para {pendencia.data_prevista}). '
+            f'Chama a Thais no WhatsApp para combinarmos direitinho e já deixarmos sua agenda liberada!',
+            'info'
+        )
+        return redirect(url_for('index') + '#mensagens-sistema')
 
     if not data_valida_agendamento(data):
         flash('Informe uma data válida com ano completo (ex: 03/12/2026).', 'warning')
-        return redirect(url_for('index') + '#agendamento')
+        return redirect(url_for('index') + '#mensagens-sistema')
 
     dia_folga = verificar_folga(data)
     if dia_folga:
         flash(f'Não há atendimento na {dia_folga} (folga). Escolha um dia de terça a sábado!', 'warning')
-        return redirect(url_for('index') + '#agendamento')
+        return redirect(url_for('index') + '#mensagens-sistema')
 
     data_iso = normalizar_data_iso(data)
     intervalos_ocupados = calcular_intervalos_ocupados(data, data_iso, servicos_cadastrados)
@@ -567,13 +682,13 @@ def agendar():
             f'(duração estimada de {duracao_nova} min). Escolha outro horário!',
             'warning'
         )
-        return redirect(url_for('index') + '#agendamento')
+        return redirect(url_for('index') + '#mensagens-sistema')
 
     bloqueio = verificar_bloqueio(data_iso, horario)
     if bloqueio:
         motivo_texto = f" ({bloqueio.motivo})" if bloqueio.motivo else ""
         flash(f'O horário das {horario} no dia {data} está indisponível{motivo_texto}. Escolha outro horário!', 'warning')
-        return redirect(url_for('index') + '#agendamento')
+        return redirect(url_for('index') + '#mensagens-sistema')
 
     novo = Agendamento(
         cliente_nome=nome,
@@ -635,13 +750,21 @@ def logout():
 @app.route('/admin')
 @login_required
 def admin():
-    agendamentos = Agendamento.query.order_by(Agendamento.data.asc(), Agendamento.horario.asc()).all()
+    todos_agendamentos = Agendamento.query.order_by(Agendamento.data.asc(), Agendamento.horario.asc()).all()
+    agendamentos = (
+        Agendamento.query
+        .filter(Agendamento.status.notin_(['Concluido', 'Aguardando Pagamento']))
+        .order_by(Agendamento.data.asc(), Agendamento.horario.asc())
+        .all()
+    )
     midias = Midia.query.order_by(Midia.id.desc()).all()
     servicos = Servico.query.order_by(Servico.id.asc()).all()
     bloqueios = BloqueioHorario.query.order_by(BloqueioHorario.data.asc(), BloqueioHorario.horario.asc()).all()
+    todas_contas = ContaReceber.query.all()
     whatsapp_confirmacao_url = session.pop('whatsapp_confirmacao_url', None)
     whatsapp_confirmacao_cliente = session.pop('whatsapp_confirmacao_cliente', None)
-    metricas = calcular_metricas_e_alertas_admin(agendamentos, servicos)
+    metricas = calcular_metricas_e_alertas_admin(todos_agendamentos, servicos, todas_contas)
+    contas_info = processar_contas_receber_admin()
 
     return render_template(
         'admin.html',
@@ -653,8 +776,83 @@ def admin():
         endereco_studio=ENDERECO_STUDIO,
         whatsapp_confirmacao_url=whatsapp_confirmacao_url,
         whatsapp_confirmacao_cliente=whatsapp_confirmacao_cliente,
-        **metricas
+        **metricas,
+        **contas_info
     )
+
+
+@app.route('/admin/contas-receber/adicionar', methods=['POST'])
+@login_required
+def adicionar_conta_receber():
+    agendamento_id_raw = request.form.get('agendamento_id', '').strip()
+    agendamento = None
+    if agendamento_id_raw.isdigit():
+        agendamento = Agendamento.query.get(int(agendamento_id_raw))
+
+    nome = request.form.get('cliente_nome', '').strip()
+    whatsapp = request.form.get('cliente_whatsapp', '').strip()
+    valor_raw = request.form.get('valor', '').strip()
+    data_prevista = normalizar_data_iso(request.form.get('data_prevista', '').strip())
+    descricao = request.form.get('descricao', '').strip()
+
+    if agendamento:
+        if not nome:
+            nome = agendamento.cliente_nome
+        if not whatsapp:
+            whatsapp = agendamento.cliente_whatsapp
+        if not descricao:
+            descricao = f"{agendamento.servico_nome} ({agendamento.data} {agendamento.horario})"
+
+    valor = extrair_valor_moeda(valor_raw)
+    if valor <= 0 and agendamento:
+        servicos_cadastrados = Servico.query.order_by(Servico.id.asc()).all()
+        mapa_servicos = {s.nome.strip().lower(): extrair_valor_moeda(s.preco) for s in servicos_cadastrados}
+        valor = obter_valor_agendamento(agendamento, mapa_servicos)
+
+    if not all([nome, whatsapp, data_prevista]) or valor <= 0:
+        flash('Preencha nome, telefone/WhatsApp, valor maior que zero e data prevista de pagamento.', 'danger')
+        return redirect(url_for('admin'))
+
+    nova_conta = ContaReceber(
+        agendamento_id=agendamento.id if agendamento else None,
+        cliente_nome=nome,
+        cliente_whatsapp=whatsapp,
+        valor=valor,
+        data_prevista=data_prevista,
+        descricao=descricao,
+        status='Em aberto'
+    )
+    db.session.add(nova_conta)
+
+    # Marca o agendamento como 'Aguardando Pagamento' sem entrar em 'Concluido'
+    # (mantendo intacta a rotina atual de fechamento da semana e do mês)
+    if agendamento and agendamento.status != 'Concluido':
+        agendamento.status = 'Aguardando Pagamento'
+
+    db.session.commit()
+    flash(f'Lançado em Contas a Receber para {nome} ({formatar_real_br(valor)}).', 'success')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/contas-receber/pagar/<int:conta_id>', methods=['POST'])
+@login_required
+def pagar_conta_receber(conta_id):
+    conta = ContaReceber.query.get_or_404(conta_id)
+    conta.status = 'Pago'
+    conta.data_pagamento = datetime.now().strftime('%Y-%m-%d')
+    db.session.commit()
+    flash(f'Pendência de {conta.cliente_nome} marcada como Paga! Novos agendamentos liberados.', 'success')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/contas-receber/excluir/<int:conta_id>', methods=['POST'])
+@login_required
+def excluir_conta_receber(conta_id):
+    conta = ContaReceber.query.get_or_404(conta_id)
+    db.session.delete(conta)
+    db.session.commit()
+    flash('Registro de Contas a Receber removido.', 'info')
+    return redirect(url_for('admin'))
 
 
 @app.route('/admin/bloqueio/adicionar', methods=['POST'])
@@ -778,8 +976,6 @@ def admin_adicionar_agendamento():
 
     data_iso = normalizar_data_iso(data)
 
-    # Autonomia total do admin: permite lançar em qualquer dia (inclusive folga ou bloqueio),
-    # mas alerta se houver sobreposição com outro atendimento ativo no mesmo intervalo.
     intervalos_ocupados = calcular_intervalos_ocupados(data, data_iso, servicos_cadastrados)
     inicio_novo = horario_para_minutos(horario)
     duracao_nova = calcular_duracao_servicos_texto(servico, servicos_cadastrados)

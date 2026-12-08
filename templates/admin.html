@@ -24,6 +24,24 @@
         border-color: #dc3545;
         animation: pulsarAlerta24h 1.1s infinite;
     }
+
+    @keyframes piscarContaVencida {
+        0%, 100% {
+            background-color: #ffe5e5;
+            color: #842029;
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.65);
+        }
+        50% {
+            background-color: #dc3545;
+            color: #ffffff;
+            box-shadow: 0 0 0 6px rgba(220, 53, 69, 0);
+        }
+    }
+
+    .alerta-vencido-piscando {
+        animation: piscarContaVencida 1.15s infinite;
+        font-weight: 700;
+    }
 </style>
 
 <div class="container py-4">
@@ -33,11 +51,16 @@
             <small class="text-muted d-block">Thais Lima | Nail Designer • {{ endereco_studio or 'São Caetano, Betim - MG' }}</small>
             <small class="text-muted">Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação.</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             {% if qtd_alertas_24h and qtd_alertas_24h > 0 %}
                 <span class="badge text-bg-danger py-2 px-3">
                     {{ qtd_alertas_24h }} agendamento(s) em até 24h
                 </span>
+            {% endif %}
+            {% if qtd_contas_vencidas and qtd_contas_vencidas > 0 %}
+                <a href="#contas-receber" class="badge text-decoration-none py-2 px-3 alerta-vencido-piscando">
+                    {{ qtd_contas_vencidas }} conta(s) a receber vencida(s)!
+                </a>
             {% endif %}
             <a href="{{ url_for('index') }}" class="btn btn-outline-studio btn-sm">Ver Site Público</a>
         </div>
@@ -231,6 +254,7 @@
                 <tbody>
                     {% for ag in agendamentos %}
                     {% set alerta = alertas_24h.get(ag.id) if alertas_24h else None %}
+                    {% set val_info = valores_agendamentos.get(ag.id) if valores_agendamentos else None %}
                     <tr class="{{ 'table-danger' if alerta else '' }}">
                         <td class="fw-semibold">
                             {{ ag.cliente_nome }}
@@ -253,6 +277,8 @@
                                 <span class="badge text-bg-primary">Concluído</span>
                             {% elif ag.status == 'Cancelado' %}
                                 <span class="badge text-bg-danger">Cancelado</span>
+                            {% elif ag.status == 'Aguardando Pagamento' %}
+                                <span class="badge text-bg-info text-dark">Aguardando Pagamento</span>
                             {% else %}
                                 <span class="badge text-bg-warning">Pendente</span>
                             {% endif %}
@@ -279,6 +305,17 @@
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Concluido') }}" method="POST">
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Concluir</button>
                                 </form>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-dark btn-puxar-conta-receber"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalContaReceber"
+                                        data-agendamento-id="{{ ag.id }}"
+                                        data-cliente="{{ ag.cliente_nome }}"
+                                        data-whatsapp="{{ ag.cliente_whatsapp }}"
+                                        data-valor="{{ val_info.valor_num if val_info else 0 }}"
+                                        data-descricao="{{ ag.servico_nome }} ({{ ag.data }} {{ ag.horario }})">
+                                    Contas a Receber
+                                </button>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Cancelado') }}" method="POST">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
                                 </form>
@@ -292,6 +329,165 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <!-- CONTAS A RECEBER (LANÇAMENTO AVULSO OU PUXADO DE AGENDAMENTO) -->
+    <div id="contas-receber" class="card-studio p-4 mb-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-1">Contas a Receber</h5>
+                <small class="text-muted">
+                    Registre atendimentos pagos depois ou puxe de um agendamento. Clientes com conta <strong>Em aberto</strong> não conseguem agendar novamente pelo site.
+                </small>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <div class="border rounded-3 px-3 py-2 bg-light">
+                    <div class="small text-muted fw-semibold">Total a Receber</div>
+                    <div class="fs-6 fw-bold text-warning">{{ total_a_receber_fmt or 'R$ 0,00' }}</div>
+                </div>
+                <div class="border rounded-3 px-3 py-2 {% if qtd_contas_vencidas and qtd_contas_vencidas > 0 %}alerta-vencido-piscando{% else %}bg-light{% endif %}">
+                    <div class="small fw-semibold">Vencido ({{ qtd_contas_vencidas or 0 }})</div>
+                    <div class="fs-6 fw-bold">{{ total_vencido_fmt or 'R$ 0,00' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <form action="{{ url_for('adicionar_conta_receber') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Cliente</label>
+                <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Telefone / WhatsApp</label>
+                <input type="text" name="cliente_whatsapp" class="form-control form-control-sm" placeholder="(31) 99999-9999" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Valor (R$)</label>
+                <input type="text" name="valor" class="form-control form-control-sm" placeholder="Ex: 85,00" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Data Prevista</label>
+                <input type="date" name="data_prevista" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Referência / Serviço</label>
+                <input type="text" name="descricao" class="form-control form-control-sm" placeholder="Opcional">
+            </div>
+
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-studio btn-sm w-100">Salvar</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Telefone</th>
+                        <th>Valor</th>
+                        <th>Data Prevista</th>
+                        <th>Referência</th>
+                        <th>Status</th>
+                        <th class="text-end">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in contas_receber %}
+                    {% set c = item.obj %}
+                    <tr class="{{ 'alerta-vencido-piscando' if item.vencido else '' }}">
+                        <td>
+                            {{ c.cliente_nome }}
+                            {% if item.vencido %}
+                                <span class="badge text-bg-dark ms-1">VENCIDA!</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ c.cliente_whatsapp }}</td>
+                        <td>{{ item.valor_fmt }}</td>
+                        <td>{{ c.data_prevista }}</td>
+                        <td class="small">{{ c.descricao or '—' }}</td>
+                        <td>
+                            {% if c.status == 'Pago' %}
+                                <span class="badge text-bg-success">Pago{% if c.data_pagamento %} ({{ c.data_pagamento }}){% endif %}</span>
+                            {% elif item.vencido %}
+                                <span class="badge text-bg-danger">Em aberto • Vencido</span>
+                            {% else %}
+                                <span class="badge text-bg-warning text-dark">Em aberto</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                {% if c.status == 'Em aberto' and item.wa_cobranca_url %}
+                                    <a href="{{ item.wa_cobranca_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success">
+                                        WhatsApp
+                                    </a>
+                                {% endif %}
+                                {% if c.status != 'Pago' %}
+                                    <form action="{{ url_for('pagar_conta_receber', conta_id=c.id) }}" method="POST">
+                                        <button type="submit" class="btn btn-sm btn-primary">Marcar Pago</button>
+                                    </form>
+                                {% endif %}
+                                <form action="{{ url_for('excluir_conta_receber', conta_id=c.id) }}" method="POST" onsubmit="return confirm('Deseja excluir este registro de Contas a Receber?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-3">Nenhuma conta a receber cadastrada no momento.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL PUXAR AGENDAMENTO PARA CONTAS A RECEBER -->
+    <div class="modal fade" id="modalContaReceber" tabindex="-1" aria-labelledby="modalContaReceberLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form action="{{ url_for('adicionar_conta_receber') }}" method="POST">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="modalContaReceberLabel">Enviar Atendimento para Contas a Receber</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="agendamento_id" id="crAgendamentoId">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Nome da Cliente</label>
+                            <input type="text" name="cliente_nome" id="crClienteNome" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Telefone / WhatsApp</label>
+                            <input type="text" name="cliente_whatsapp" id="crClienteWhatsapp" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Valor (R$)</label>
+                                <input type="text" name="valor" id="crValor" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Data Prevista de Pagamento</label>
+                                <input type="date" name="data_prevista" id="crDataPrevista" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold">Serviço / Observação</label>
+                            <input type="text" name="descricao" id="crDescricao" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-studio btn-sm">Registrar em Contas a Receber</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -557,6 +753,26 @@
                         }
                     }
                 }
+            });
+        }
+
+        const modalContaReceber = document.getElementById('modalContaReceber');
+        if (modalContaReceber) {
+            modalContaReceber.addEventListener('show.bs.modal', function (event) {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const agId = trigger.getAttribute('data-agendamento-id') || '';
+                const cliente = trigger.getAttribute('data-cliente') || '';
+                const whatsapp = trigger.getAttribute('data-whatsapp') || '';
+                const valorNum = parseFloat(trigger.getAttribute('data-valor') || '0');
+                const descricao = trigger.getAttribute('data-descricao') || '';
+
+                document.getElementById('crAgendamentoId').value = agId;
+                document.getElementById('crClienteNome').value = cliente;
+                document.getElementById('crClienteWhatsapp').value = whatsapp;
+                document.getElementById('crValor').value = Number.isNaN(valorNum) ? '' : valorNum.toFixed(2).replace('.', ',');
+                document.getElementById('crDescricao').value = descricao;
             });
         }
 
