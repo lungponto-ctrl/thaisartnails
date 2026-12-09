@@ -28,6 +28,7 @@ os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
 ALLOWED_IMAGES = {'png', 'jpg', 'jpeg', 'webp'}
 ALLOWED_VIDEOS = {'mp4', 'mov', 'webm'}
 HORARIOS_PADRAO = ['08:30', '09:00', '10:30', '13:00', '14:30', '16:00', '17:30', '19:00']
+HORARIOS_BLOQUEIO = [f"{h:02d}:00" for h in range(7, 20)]
 
 db = SQLAlchemy(app)
 ph = PasswordHasher()
@@ -74,6 +75,21 @@ def normalizar_data_iso(data_str):
     return data_limpa
 
 
+def formatar_data_br(valor):
+    if not valor:
+        return ''
+    if isinstance(valor, datetime):
+        return valor.strftime('%d/%m/%Y')
+    data_iso = normalizar_data_iso(str(valor))
+    try:
+        return datetime.strptime(data_iso, '%Y-%m-%d').strftime('%d/%m/%Y')
+    except ValueError:
+        return str(valor)
+
+
+app.jinja_env.filters['data_br'] = formatar_data_br
+
+
 def data_valida_agendamento(data_str):
     data_iso = normalizar_data_iso(data_str)
     try:
@@ -101,24 +117,33 @@ def verificar_folga(data_str):
 def verificar_bloqueio(data_str, horario=None):
     """
     Retorna o objeto BloqueioHorario se houver bloqueio para a data
-    (e opcionalmente para o horário específico ou 'DIA_TODO'), ou None.
+    e para o horário informado (incluindo intervalos [hora_inicio, hora_fim) ou 'DIA_TODO').
     """
     data_iso = normalizar_data_iso(data_str)
     if not data_iso:
         return None
 
-    bloqueio_dia = BloqueioHorario.query.filter_by(
-        data=data_iso,
-        horario='DIA_TODO'
-    ).first()
-    if bloqueio_dia:
-        return bloqueio_dia
+    bloqueios_dia = BloqueioHorario.query.filter_by(data=data_iso).all()
+    if not bloqueios_dia:
+        return None
 
-    if horario:
-        return BloqueioHorario.query.filter_by(
-            data=data_iso,
-            horario=horario.strip()
-        ).first()
+    slot_min = horario_para_minutos(horario) if horario else None
+
+    for b in bloqueios_dia:
+        if getattr(b, 'horario', None) == 'DIA_TODO':
+            return b
+
+        ini_b = horario_para_minutos(getattr(b, 'hora_inicio', None) or getattr(b, 'horario', None))
+        fim_b = horario_para_minutos(getattr(b, 'hora_fim', None))
+
+        if slot_min is not None and ini_b is not None:
+            if fim_b is not None:
+                if ini_b <= slot_min < fim_b:
+                    return b
+            elif slot_min == ini_b:
+                return b
+        elif horario and getattr(b, 'horario', None) == horario.strip():
+            return b
 
     return None
 
@@ -336,7 +361,7 @@ def processar_contas_receber_admin():
 
         msg_lembrete = (
             f"Olá {conta.cliente_nome}! Passando para lembrar sobre o valor pendente de "
-            f"*{formatar_real_br(valor)}* com previsão para *{conta.data_prevista}* "
+            f"*{formatar_real_br(valor)}* com previsão para *{formatar_data_br(conta.data_prevista)}* "
             f"em *Thais Lima | Nail Designer* 💅✨."
         )
 
@@ -401,7 +426,6 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos, contas_receber=Non
 
         if status_norm == 'Concluido':
             total_atendidas += 1
-            # Evita somar duas vezes se o mesmo agendamento já foi quitado via ContaReceber
             if ag.id not in ids_agendamentos_pagos_em_conta:
                 data_ref = dt_ag or ag.criado_em
                 if data_ref:
@@ -419,7 +443,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos, contas_receber=Non
                     f"Olá {ag.cliente_nome}! Passando para confirmar o seu atendimento em *Thais Lima | Nail Designer* 💅✨\n"
                     f"_Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação._\n\n"
                     f"• *Serviço(s):* {ag.servico_nome}\n"
-                    f"• *Data:* {ag.data}\n"
+                    f"• *Data:* {formatar_data_br(ag.data)}\n"
                     f"• *Horário:* {ag.horario}\n"
                     f"• *Local:* {ENDERECO_STUDIO}\n\n"
                     f"Podemos confirmar sua presença?"
@@ -427,7 +451,7 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos, contas_receber=Non
                 msg_cancelar = (
                     f"Olá {ag.cliente_nome}! Tudo bem? Sobre o seu agendamento em *Thais Lima | Nail Designer*:\n\n"
                     f"• *Serviço(s):* {ag.servico_nome}\n"
-                    f"• *Data:* {ag.data}\n"
+                    f"• *Data:* {formatar_data_br(ag.data)}\n"
                     f"• *Horário:* {ag.horario}\n\n"
                     f"Precisaremos cancelar ou reagendar este horário. Me avise por aqui para combinarmos um novo momento!"
                 )
@@ -483,8 +507,10 @@ class Agendamento(db.Model):
 
 class BloqueioHorario(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    data = db.Column(db.String(20), nullable=False)       # YYYY-MM-DD
-    horario = db.Column(db.String(20), nullable=False)    # Ex: '10:30' ou 'DIA_TODO'
+    data = db.Column(db.String(20), nullable=False)          # YYYY-MM-DD
+    hora_inicio = db.Column(db.String(10), nullable=True)   # Ex: '17:00'
+    hora_fim = db.Column(db.String(10), nullable=True)      # Ex: '19:00'
+    horario = db.Column(db.String(20), nullable=False)       # Ex: '17:00-19:00' ou 'DIA_TODO'
     motivo = db.Column(db.String(120), nullable=True)
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -570,7 +596,7 @@ def index():
                 f"• *Cliente:* {ag.cliente_nome}\n"
                 f"• *WhatsApp:* {ag.cliente_whatsapp}\n"
                 f"• *Serviço(s):* {ag.servico_nome}\n"
-                f"• *Data:* {ag.data}\n"
+                f"• *Data:* {formatar_data_br(ag.data)}\n"
                 f"• *Horário:* {ag.horario}\n"
                 f"• *Local:* {ENDERECO_STUDIO}"
             )
@@ -656,14 +682,14 @@ def agendar():
         valor_fmt = formatar_real_br(float(pendencia.valor or 0.0))
         flash(
             f'Oi, {nome}! Que bom ter você por aqui. 💅✨ Antes de confirmarmos um novo horário online, '
-            f'notamos que ficou um acerto em aberto de {valor_fmt} (previsto para {pendencia.data_prevista}). '
+            f'notamos que ficou um acerto em aberto de {valor_fmt} (previsto para {formatar_data_br(pendencia.data_prevista)}). '
             f'Chama a Thais no WhatsApp para combinarmos direitinho e já deixarmos sua agenda liberada!',
             'info'
         )
         return redirect(url_for('index') + '#mensagens-sistema')
 
     if not data_valida_agendamento(data):
-        flash('Informe uma data válida com ano completo (ex: 03/12/2026).', 'warning')
+        flash('Informe uma data válida com ano completo (ex: 09/12/2026).', 'warning')
         return redirect(url_for('index') + '#mensagens-sistema')
 
     dia_folga = verificar_folga(data)
@@ -678,7 +704,7 @@ def agendar():
 
     if intervalo_tem_conflito(inicio_novo, duracao_nova, intervalos_ocupados):
         flash(
-            f'O horário das {horario} no dia {data} entra em conflito com outro atendimento em andamento '
+            f'O horário das {horario} no dia {formatar_data_br(data)} entra em conflito com outro atendimento em andamento '
             f'(duração estimada de {duracao_nova} min). Escolha outro horário!',
             'warning'
         )
@@ -687,7 +713,7 @@ def agendar():
     bloqueio = verificar_bloqueio(data_iso, horario)
     if bloqueio:
         motivo_texto = f" ({bloqueio.motivo})" if bloqueio.motivo else ""
-        flash(f'O horário das {horario} no dia {data} está indisponível{motivo_texto}. Escolha outro horário!', 'warning')
+        flash(f'O horário das {horario} no dia {formatar_data_br(data)} está indisponível{motivo_texto}. Escolha outro horário!', 'warning')
         return redirect(url_for('index') + '#mensagens-sistema')
 
     novo = Agendamento(
@@ -773,6 +799,7 @@ def admin():
         servicos=servicos,
         bloqueios=bloqueios,
         horarios=HORARIOS_PADRAO,
+        horarios_bloqueio=HORARIOS_BLOQUEIO,
         endereco_studio=ENDERECO_STUDIO,
         whatsapp_confirmacao_url=whatsapp_confirmacao_url,
         whatsapp_confirmacao_cliente=whatsapp_confirmacao_cliente,
@@ -801,7 +828,7 @@ def adicionar_conta_receber():
         if not whatsapp:
             whatsapp = agendamento.cliente_whatsapp
         if not descricao:
-            descricao = f"{agendamento.servico_nome} ({agendamento.data} {agendamento.horario})"
+            descricao = f"{agendamento.servico_nome} ({formatar_data_br(agendamento.data)} {agendamento.horario})"
 
     valor = extrair_valor_moeda(valor_raw)
     if valor <= 0 and agendamento:
@@ -824,8 +851,6 @@ def adicionar_conta_receber():
     )
     db.session.add(nova_conta)
 
-    # Marca o agendamento como 'Aguardando Pagamento' sem entrar em 'Concluido'
-    # (mantendo intacta a rotina atual de fechamento da semana e do mês)
     if agendamento and agendamento.status != 'Concluido':
         agendamento.status = 'Aguardando Pagamento'
 
@@ -859,35 +884,57 @@ def excluir_conta_receber(conta_id):
 @login_required
 def adicionar_bloqueio():
     data_raw = request.form.get('data', '').strip()
-    horario = request.form.get('horario', '').strip()
+    hora_inicio = request.form.get('hora_inicio', '').strip()
+    hora_fim = request.form.get('hora_fim', '').strip()
     motivo = request.form.get('motivo', '').strip()
 
-    if not data_raw or not horario:
-        flash('Selecione a data e o horário (ou Dia inteiro) para bloquear.', 'danger')
+    if not data_raw or not hora_inicio or not hora_fim:
+        flash('Selecione a data e os horários de início e término do bloqueio.', 'danger')
         return redirect(url_for('admin'))
 
     if not data_valida_agendamento(data_raw):
-        flash('Informe uma data válida com ano completo (ex: 03/12/2026).', 'warning')
+        flash('Informe uma data válida com ano completo (ex: 09/12/2026).', 'warning')
         return redirect(url_for('admin'))
 
-    if horario != 'DIA_TODO' and horario not in HORARIOS_PADRAO:
-        flash('Horário inválido para bloqueio.', 'danger')
+    if hora_inicio not in HORARIOS_BLOQUEIO or hora_fim not in HORARIOS_BLOQUEIO:
+        flash('Os horários de bloqueio devem estar entre 07:00 e 19:00.', 'danger')
+        return redirect(url_for('admin'))
+
+    min_ini = horario_para_minutos(hora_inicio)
+    min_fim = horario_para_minutos(hora_fim)
+    if min_ini is None or min_fim is None or min_fim <= min_ini:
+        flash('O horário de término deve ser maior que o horário de início.', 'warning')
         return redirect(url_for('admin'))
 
     data_iso = normalizar_data_iso(data_raw)
-    ja_existe = BloqueioHorario.query.filter_by(data=data_iso, horario=horario).first()
-    if ja_existe:
-        flash('Esse bloqueio já está cadastrado para essa data.', 'warning')
-        return redirect(url_for('admin'))
+    bloqueios_dia = BloqueioHorario.query.filter_by(data=data_iso).all()
+    for b in bloqueios_dia:
+        if getattr(b, 'horario', None) == 'DIA_TODO':
+            flash('Esse dia já está bloqueado por inteiro.', 'warning')
+            return redirect(url_for('admin'))
+        b_ini = horario_para_minutos(getattr(b, 'hora_inicio', None) or getattr(b, 'horario', None))
+        b_fim = horario_para_minutos(getattr(b, 'hora_fim', None))
+        if b_ini is not None and b_fim is not None:
+            if min_ini < b_fim and min_fim > b_ini:
+                flash(
+                    f'Já existe um bloqueio nesse dia entre {b.hora_inicio} e {b.hora_fim}.',
+                    'warning'
+                )
+                return redirect(url_for('admin'))
 
     novo = BloqueioHorario(
         data=data_iso,
-        horario=horario,
+        hora_inicio=hora_inicio,
+        hora_fim=hora_fim,
+        horario=f"{hora_inicio}-{hora_fim}",
         motivo=motivo or 'Indisponível'
     )
     db.session.add(novo)
     db.session.commit()
-    flash('Bloqueio adicionado com sucesso!', 'success')
+    flash(
+        f'Bloqueio adicionado para {formatar_data_br(data_iso)} das {hora_inicio} às {hora_fim}!',
+        'success'
+    )
     return redirect(url_for('admin'))
 
 
@@ -971,7 +1018,7 @@ def admin_adicionar_agendamento():
         return redirect(url_for('admin'))
 
     if not data_valida_agendamento(data):
-        flash('Informe uma data válida com ano completo (ex: 03/12/2026).', 'warning')
+        flash('Informe uma data válida com ano completo (ex: 09/12/2026).', 'warning')
         return redirect(url_for('admin'))
 
     data_iso = normalizar_data_iso(data)
@@ -982,7 +1029,7 @@ def admin_adicionar_agendamento():
 
     if intervalo_tem_conflito(inicio_novo, duracao_nova, intervalos_ocupados):
         flash(
-            f'Atenção: o horário das {horario} no dia {data_iso} (duração de {duracao_nova} min) '
+            f'Atenção: o horário das {horario} no dia {formatar_data_br(data_iso)} (duração de {duracao_nova} min) '
             f'sobrepõe outro atendimento ativo no mesmo dia.',
             'warning'
         )
@@ -1002,7 +1049,7 @@ def admin_adicionar_agendamento():
 
     dia_folga = verificar_folga(data_iso)
     aviso_extra = f' (lançado em dia de folga: {dia_folga})' if dia_folga else ''
-    flash(f'Agendamento de {nome} lançado para {data_iso} às {horario}{aviso_extra}!', 'success')
+    flash(f'Agendamento de {nome} lançado para {formatar_data_br(data_iso)} às {horario}{aviso_extra}!', 'success')
     return redirect(url_for('admin'))
 
 
@@ -1021,7 +1068,7 @@ def atualizar_agendamento(agendamento_id, novo_status):
             f"Olá {agendamento.cliente_nome}! Seu agendamento via site em *Thais Lima | Nail Designer* está *CONFIRMADO*! 💅✨\n"
             f"_Beleza em cada detalhe! Unhas impecáveis, cuidado e dedicação._\n\n"
             f"• *Serviço(s):* {agendamento.servico_nome}\n"
-            f"• *Data:* {agendamento.data}\n"
+            f"• *Data:* {formatar_data_br(agendamento.data)}\n"
             f"• *Horário:* {agendamento.horario}\n"
             f"• *Local:* {ENDERECO_STUDIO}\n\n"
             f"Qualquer dúvida, estamos à disposição!"

@@ -42,6 +42,58 @@
         animation: piscarContaVencida 1.15s infinite;
         font-weight: 700;
     }
+
+    @media (max-width: 768px) {
+        .table-mobile-cards table,
+        .table-mobile-cards thead,
+        .table-mobile-cards tbody,
+        .table-mobile-cards th,
+        .table-mobile-cards td,
+        .table-mobile-cards tr {
+            display: block;
+            width: 100%;
+        }
+
+        .table-mobile-cards thead {
+            display: none;
+        }
+
+        .table-mobile-cards tr {
+            margin-bottom: 12px;
+            padding: 12px;
+            border: 1px solid #dee2e6;
+            border-radius: 12px;
+            background-color: #ffffff;
+            box-sizing: border-box;
+        }
+
+        .table-mobile-cards tr.table-danger {
+            background-color: #f8d7da;
+        }
+
+        .table-mobile-cards td {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 6px 0;
+            border: none !important;
+            text-align: right;
+            word-break: break-word;
+        }
+
+        .table-mobile-cards td::before {
+            content: attr(data-label);
+            font-weight: 700;
+            text-align: left;
+            flex-shrink: 0;
+        }
+
+        .table-mobile-cards td.text-end {
+            justify-content: flex-end;
+            text-align: right;
+        }
+    }
 </style>
 
 <div class="container py-4">
@@ -239,7 +291,7 @@
             </div>
         </form>
 
-        <div class="table-responsive">
+        <div class="table-responsive table-mobile-cards">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -256,21 +308,23 @@
                     {% set alerta = alertas_24h.get(ag.id) if alertas_24h else None %}
                     {% set val_info = valores_agendamentos.get(ag.id) if valores_agendamentos else None %}
                     <tr class="{{ 'table-danger' if alerta else '' }}">
-                        <td class="fw-semibold">
-                            {{ ag.cliente_nome }}
-                            {% if alerta %}
-                                <span class="badge text-bg-danger ms-1">≤ 24h</span>
-                            {% endif %}
+                        <td data-label="Cliente" class="fw-semibold">
+                            <span>
+                                {{ ag.cliente_nome }}
+                                {% if alerta %}
+                                    <span class="badge text-bg-danger ms-1">≤ 24h</span>
+                                {% endif %}
+                            </span>
                         </td>
-                        <td>
+                        <td data-label="WhatsApp">
                             <a href="https://wa.me/55{{ ag.cliente_whatsapp | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') }}"
                                target="_blank" class="text-decoration-none">
                                 {{ ag.cliente_whatsapp }}
                             </a>
                         </td>
-                        <td>{{ ag.servico_nome }}</td>
-                        <td>{{ ag.data }} às <strong>{{ ag.horario }}</strong></td>
-                        <td>
+                        <td data-label="Serviço">{{ ag.servico_nome }}</td>
+                        <td data-label="Data / Hora">{{ ag.data | data_br }} às <strong>{{ ag.horario }}</strong></td>
+                        <td data-label="Status">
                             {% if ag.status == 'Confirmado' %}
                                 <span class="badge text-bg-success">Confirmado</span>
                             {% elif ag.status == 'Concluido' %}
@@ -283,7 +337,7 @@
                                 <span class="badge text-bg-warning">Pendente</span>
                             {% endif %}
                         </td>
-                        <td class="text-end">
+                        <td data-label="Ações" class="text-end">
                             <div class="d-inline-flex flex-wrap justify-content-end gap-1">
                                 {% if alerta %}
                                     <button type="button"
@@ -292,7 +346,7 @@
                                             data-bs-target="#modalAlerta24h"
                                             data-cliente="{{ ag.cliente_nome }}"
                                             data-servico="{{ ag.servico_nome }}"
-                                            data-data="{{ ag.data }}"
+                                            data-data="{{ ag.data | data_br }}"
                                             data-horario="{{ ag.horario }}"
                                             data-confirmar-url="{{ alerta.wa_confirmar_url or '' }}"
                                             data-cancelar-url="{{ alerta.wa_cancelar_url or '' }}">
@@ -313,7 +367,7 @@
                                         data-cliente="{{ ag.cliente_nome }}"
                                         data-whatsapp="{{ ag.cliente_whatsapp }}"
                                         data-valor="{{ val_info.valor_num if val_info else 0 }}"
-                                        data-descricao="{{ ag.servico_nome }} ({{ ag.data }} {{ ag.horario }})">
+                                        data-descricao="{{ ag.servico_nome }} ({{ ag.data | data_br }} {{ ag.horario }})">
                                     Contas a Receber
                                 </button>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Cancelado') }}" method="POST">
@@ -384,7 +438,7 @@
             </div>
         </form>
 
-        <div class="table-responsive">
+        <div class="table-responsive table-mobile-cards">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -401,26 +455,28 @@
                     {% for item in contas_receber %}
                     {% set c = item.obj %}
                     <tr class="{{ 'alerta-vencido-piscando' if item.vencido else '' }}">
-                        <td>
-                            {{ c.cliente_nome }}
-                            {% if item.vencido %}
-                                <span class="badge text-bg-dark ms-1">VENCIDA!</span>
-                            {% endif %}
+                        <td data-label="Cliente">
+                            <span>
+                                {{ c.cliente_nome }}
+                                {% if item.vencido %}
+                                    <span class="badge text-bg-dark ms-1">VENCIDA!</span>
+                                {% endif %}
+                            </span>
                         </td>
-                        <td>{{ c.cliente_whatsapp }}</td>
-                        <td>{{ item.valor_fmt }}</td>
-                        <td>{{ c.data_prevista }}</td>
-                        <td class="small">{{ c.descricao or '—' }}</td>
-                        <td>
+                        <td data-label="Telefone">{{ c.cliente_whatsapp }}</td>
+                        <td data-label="Valor">{{ item.valor_fmt }}</td>
+                        <td data-label="Data Prevista">{{ c.data_prevista | data_br }}</td>
+                        <td data-label="Referência" class="small">{{ c.descricao or '—' }}</td>
+                        <td data-label="Status">
                             {% if c.status == 'Pago' %}
-                                <span class="badge text-bg-success">Pago{% if c.data_pagamento %} ({{ c.data_pagamento }}){% endif %}</span>
+                                <span class="badge text-bg-success">Pago{% if c.data_pagamento %} ({{ c.data_pagamento | data_br }}){% endif %}</span>
                             {% elif item.vencido %}
                                 <span class="badge text-bg-danger">Em aberto • Vencido</span>
                             {% else %}
                                 <span class="badge text-bg-warning text-dark">Em aberto</span>
                             {% endif %}
                         </td>
-                        <td class="text-end">
+                        <td data-label="Ações" class="text-end">
                             <div class="d-inline-flex flex-wrap justify-content-end gap-1">
                                 {% if c.status == 'Em aberto' and item.wa_cobranca_url %}
                                     <a href="{{ item.wa_cobranca_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success">
@@ -519,11 +575,11 @@
         </div>
     </div>
 
-    <!-- BLOQUEIO DE HORÁRIOS -->
+    <!-- BLOQUEIO DE HORÁRIOS (07:00 ÀS 19:00) -->
     <div class="card-studio p-4 mb-5">
         <div class="mb-3">
             <h5 class="fw-bold mb-1">Bloqueio de Horários</h5>
-            <small class="text-muted">Bloqueie um horário específico ou o dia inteiro caso não possa atender.</small>
+            <small class="text-muted">Escolha o intervalo das 07:00 às 19:00 (ex: sai às 17:00 e retorna às 19:00).</small>
         </div>
 
         <form action="{{ url_for('adicionar_bloqueio') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
@@ -532,20 +588,31 @@
                 <input type="date" name="data" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
             </div>
 
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Horário</label>
-                <select name="horario" class="form-select form-select-sm" required>
-                    <option value="" selected disabled>Escolha...</option>
-                    <option value="DIA_TODO">Dia inteiro</option>
-                    {% for h in horarios %}
-                        <option value="{{ h }}">{{ h }}</option>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Início</label>
+                <select name="hora_inicio" class="form-select form-select-sm" required>
+                    {% for h in horarios_bloqueio %}
+                        {% if h != '19:00' %}
+                            <option value="{{ h }}">{{ h }}</option>
+                        {% endif %}
                     {% endfor %}
                 </select>
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Fim (Retorno)</label>
+                <select name="hora_fim" class="form-select form-select-sm" required>
+                    {% for h in horarios_bloqueio %}
+                        {% if h != '07:00' %}
+                            <option value="{{ h }}" {% if h == '19:00' %}selected{% endif %}>{{ h }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
                 <label class="form-label small fw-semibold">Motivo (opcional)</label>
-                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Ex: Compromisso pessoal, consulta...">
+                <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Ex: Saída / compromisso">
             </div>
 
             <div class="col-md-2">
@@ -553,7 +620,7 @@
             </div>
         </form>
 
-        <div class="table-responsive">
+        <div class="table-responsive table-mobile-cards">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -566,14 +633,18 @@
                 <tbody>
                     {% for b in bloqueios %}
                     <tr>
-                        <td class="fw-semibold">{{ b.data }}</td>
-                        <td>
+                        <td data-label="Data" class="fw-semibold">{{ b.data | data_br }}</td>
+                        <td data-label="Horário">
                             <span class="badge text-bg-secondary">
-                                {{ 'Dia inteiro' if b.horario == 'DIA_TODO' else b.horario }}
+                                {% if b.hora_inicio and b.hora_fim %}
+                                    {{ b.hora_inicio }} às {{ b.hora_fim }}
+                                {% else %}
+                                    {{ 'Dia inteiro' if b.horario == 'DIA_TODO' else b.horario }}
+                                {% endif %}
                             </span>
                         </td>
-                        <td class="text-muted small">{{ b.motivo or 'Indisponível' }}</td>
-                        <td class="text-end">
+                        <td data-label="Motivo" class="text-muted small">{{ b.motivo or 'Indisponível' }}</td>
+                        <td data-label="Ação" class="text-end">
                             <form action="{{ url_for('excluir_bloqueio', bloqueio_id=b.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deseja desbloquear este horário?');">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">Desbloquear</button>
                             </form>
@@ -611,7 +682,7 @@
             </div>
         </form>
 
-        <div class="table-responsive">
+        <div class="table-responsive table-mobile-cards">
             <table class="table align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -624,16 +695,16 @@
                 <tbody>
                     {% for s in servicos %}
                     <tr>
-                        <td>
+                        <td data-label="Nome do Serviço">
                             <input type="text" name="nome" value="{{ s.nome }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
                         </td>
-                        <td>
+                        <td data-label="Valor">
                             <input type="text" name="preco" value="{{ s.preco }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
                         </td>
-                        <td>
+                        <td data-label="Duração">
                             <input type="text" name="duracao" value="{{ s.duracao }}" class="form-control form-control-sm" form="form-servico-{{ s.id }}" required>
                         </td>
-                        <td class="text-end">
+                        <td data-label="Ações" class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <form id="form-servico-{{ s.id }}" action="{{ url_for('editar_servico', servico_id=s.id) }}" method="POST">
                                     <button type="submit" class="btn btn-sm btn-success">Salvar</button>
