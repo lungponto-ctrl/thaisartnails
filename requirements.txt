@@ -1,0 +1,10 @@
+@"
+Flask
+Flask-SQLAlchemy
+Flask-WTF
+Flask-Limiter
+Pillow
+argon2-cffi
+python-dotenv
+gunicorn
+"@ | Out-File -FilePath requirements.txt -Encoding utf8

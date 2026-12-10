@@ -140,13 +140,21 @@
                         document.getElementById('btn-concluir-whatsapp').addEventListener('click', function () {
                             const waUrl = this.dataset.waUrl;
                             const concluirUrl = this.dataset.concluirUrl;
+                            const metaCsrf = document.querySelector('meta[name="csrf-token"]');
+                            const csrfToken = metaCsrf ? metaCsrf.getAttribute('content') : '{{ csrf_token() }}';
 
                             if (waUrl) {
                                 window.open(waUrl, '_blank', 'noopener,noreferrer');
                             }
 
                             if (concluirUrl) {
-                                fetch(concluirUrl, { method: 'POST', keepalive: true }).catch(function (e) {
+                                fetch(concluirUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRFToken': csrfToken
+                                    },
+                                    keepalive: true
+                                }).catch(function (e) {
                                     console.error(e);
                                 });
                             }
@@ -158,6 +166,7 @@
 
                     {% if not agendamento_pendente_wa %}
                     <form action="{{ url_for('agendar') }}" method="POST" class="row g-3" id="form-agendamento">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Seu Nome</label>
                             <input type="text" name="cliente_nome" class="form-control" required placeholder="Ex: Maria Clara">

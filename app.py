@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import uuid
@@ -6,17 +7,38 @@ from datetime import datetime, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
 from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect, generate_csrf
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from PIL import Image, ImageOps, UnidentifiedImageError
+from sqlalchemy import inspect, text
 from dotenv import load_dotenv
 
 load_dotenv()
 
+
+def obter_env_obrigatorio(nome_var):
+    """Retorna variável de ambiente obrigatória ou lança erro explícito se ausente."""
+    valor = (os.getenv(nome_var) or '').strip()
+    if not valor:
+        raise RuntimeError(
+            f"Variável de ambiente obrigatória '{nome_var}' não configurada. "
+            f"Defina '{nome_var}' no .env ou nas variáveis de ambiente do servidor."
+        )
+    return valor
+
+
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'chave-padrao-segura')
+app.config['SECRET_KEY'] = obter_env_obrigatorio('SECRET_KEY')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # Limite de 50MB para vídeos
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = os.getenv('FLASK_ENV') == 'production'
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=12)
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 UPLOAD_FOTOS = os.path.join(BASE_DIR, 'static', 'uploads', 'fotos')
@@ -31,13 +53,25 @@ HORARIOS_PADRAO = ['08:30', '09:00', '10:30', '13:00', '14:30', '16:00', '17:30'
 HORARIOS_BLOQUEIO = [f"{h:02d}:00" for h in range(7, 20)]
 
 db = SQLAlchemy(app)
+csrf = CSRFProtect(app)
+limiter = Limiter(
+    key_func=get_remote_address,
+    app=app,
+    default_limits=[],
+    storage_uri=os.getenv('RATELIMIT_STORAGE_URI', 'memory://'),
+)
 ph = PasswordHasher()
 
-# Credenciais e dados do Studio
-ADMIN_USER = os.getenv('ADMIN_USER', 'Thaislima')
-ADMIN_HASH = ph.hash(os.getenv('ADMIN_PASS', 'Thais@2026'))
+# Credenciais e dados do Studio (hash Argon2 pré-gerado no ambiente)
+ADMIN_USER = obter_env_obrigatorio('ADMIN_USER')
+ADMIN_HASH = obter_env_obrigatorio('ADMIN_HASH')
 WHATSAPP_STUDIO = os.getenv('WHATSAPP_STUDIO', '5531992347782')
 ENDERECO_STUDIO = os.getenv('ENDERECO_STUDIO', 'São Caetano, Betim - MG')
+
+
+@app.context_processor
+def inject_csrf_token():
+    return dict(csrf_token=generate_csrf)
 
 
 # ================= FUNÇÕES AUXILIARES =================
@@ -281,9 +315,12 @@ def intervalo_tem_conflito(inicio_min, duracao_min, intervalos_ocupados):
 
 def obter_valor_agendamento(agendamento, mapa_servicos=None):
     """
-    Soma o valor de um ou múltiplos serviços (separados por ' + ')
-    a partir do cadastro de serviços ou do valor informado no texto.
+    Retorna o valor personalizado do agendamento, se definido;
+    caso contrário, soma os serviços a partir do cadastro ou do texto.
     """
+    if getattr(agendamento, 'valor_personalizado', None) is not None:
+        return float(agendamento.valor_personalizado)
+
     texto = (agendamento.servico_nome or '').strip()
     if not texto:
         return 0.0
@@ -299,6 +336,46 @@ def obter_valor_agendamento(agendamento, mapa_servicos=None):
             total += extrair_valor_moeda(parte)
 
     return total
+
+
+def salvar_imagem_validada(arquivo_storage, destino_sem_extensao):
+    """
+    Valida e regrava imagem usando Pillow, retornando extensao_final.
+    Levanta ValueError se não for uma imagem válida e segura.
+    """
+    raw_bytes = arquivo_storage.read()
+    if not raw_bytes:
+        raise ValueError('Arquivo vazio.')
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img_check:
+            img_check.verify()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError('Imagem inválida ou corrompida.') from exc
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            fmt = (img.format or '').upper()
+            mapa_formato = {
+                'JPEG': ('jpg', 'JPEG'),
+                'JPG': ('jpg', 'JPEG'),
+                'PNG': ('png', 'PNG'),
+                'WEBP': ('webp', 'WEBP'),
+            }
+            if fmt not in mapa_formato:
+                raise ValueError('Formato de imagem não suportado.')
+
+            ext_final, pil_format = mapa_formato[fmt]
+            if pil_format == 'JPEG' and img.mode in ('RGBA', 'LA', 'P'):
+                img = img.convert('RGB')
+
+            caminho_final = f"{destino_sem_extensao}.{ext_final}"
+            save_kwargs = {'quality': 88, 'optimize': True} if pil_format in ('JPEG', 'WEBP') else {'optimize': True}
+            img.save(caminho_final, format=pil_format, **save_kwargs)
+            return ext_final
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError('Falha ao processar imagem com segurança.') from exc
 
 
 def interpretar_data_hora_agendamento(data_str, horario_str):
@@ -419,9 +496,12 @@ def calcular_metricas_e_alertas_admin(agendamentos, servicos, contas_receber=Non
         status_norm = (ag.status or '').strip()
         dt_ag = interpretar_data_hora_agendamento(ag.data, ag.horario)
         valor = obter_valor_agendamento(ag, mapa_servicos)
+        tem_valor_custom = getattr(ag, 'valor_personalizado', None) is not None
         valores_agendamentos[ag.id] = {
             'valor_num': valor,
             'valor_fmt': formatar_real_br(valor),
+            'valor_custom': tem_valor_custom,
+            'valor_custom_input': f"{valor:.2f}".replace('.', ',') if tem_valor_custom else '',
         }
 
         if status_norm == 'Concluido':
@@ -500,6 +580,7 @@ class Agendamento(db.Model):
     servico_nome = db.Column(db.String(300), nullable=False)
     data = db.Column(db.String(20), nullable=False)
     horario = db.Column(db.String(10), nullable=False)
+    valor_personalizado = db.Column(db.Float, nullable=True)
     status = db.Column(db.String(20), default='Pendente')  # Pendente, Confirmado, Concluido, Cancelado, Aguardando Pagamento
     enviado_whatsapp = db.Column(db.Boolean, default=False)
     criado_em = db.Column(db.DateTime, default=datetime.utcnow)
@@ -543,8 +624,19 @@ def login_required(f):
 
 # ================= INICIALIZAÇÃO DOS DADOS =================
 
+def garantir_colunas_schema():
+    """Adiciona colunas novas em tabelas existentes de forma segura."""
+    insp = inspect(db.engine)
+    if 'agendamento' in insp.get_table_names():
+        colunas = {col['name'] for col in insp.get_columns('agendamento')}
+        if 'valor_personalizado' not in colunas:
+            with db.engine.begin() as conn:
+                conn.execute(text('ALTER TABLE agendamento ADD COLUMN valor_personalizado FLOAT'))
+
+
 def inicializar_banco():
     db.create_all()
+    garantir_colunas_schema()
 
     if Servico.query.count() == 0:
         servicos_iniciais = [
@@ -744,6 +836,7 @@ def concluir_whatsapp_agendamento(agendamento_id):
 # ================= ROTAS DE AUTENTICAÇÃO E ADMIN =================
 
 @app.route('/login', methods=['GET', 'POST'])
+@limiter.limit("10 per minute; 30 per hour", methods=['POST'])
 def login():
     if session.get('admin_logado'):
         return redirect(url_for('admin'))
@@ -752,10 +845,12 @@ def login():
         usuario = request.form.get('usuario', '').strip()
         senha = request.form.get('senha', '')
 
-        if usuario == ADMIN_USER:
+        if usuario == ADMIN_USER and senha:
             try:
                 if ph.verify(ADMIN_HASH, senha):
+                    session.clear()
                     session['admin_logado'] = True
+                    session.permanent = True
                     flash('Bem-vinda de volta, Thais!', 'success')
                     return redirect(url_for('admin'))
             except VerifyMismatchError:
@@ -766,9 +861,17 @@ def login():
     return render_template('login.html', endereco_studio=ENDERECO_STUDIO)
 
 
-@app.route('/logout')
+@app.errorhandler(429)
+def tratar_rate_limit(e):
+    flash('Muitas tentativas em sequência. Aguarde alguns instantes antes de tentar novamente.', 'warning')
+    if request.path.startswith('/login'):
+        return render_template('login.html', endereco_studio=ENDERECO_STUDIO), 429
+    return redirect(url_for('index') + '#mensagens-sistema'), 429
+
+
+@app.route('/logout', methods=['POST'])
 def logout():
-    session.pop('admin_logado', None)
+    session.clear()
     flash('Você saiu do painel administrativo.', 'info')
     return redirect(url_for('index'))
 
@@ -806,6 +909,39 @@ def admin():
         **metricas,
         **contas_info
     )
+
+
+@app.route('/admin/agendamento/<int:agendamento_id>/editar-valor', methods=['POST'])
+@login_required
+def editar_valor_agendamento(agendamento_id):
+    agendamento = Agendamento.query.get_or_404(agendamento_id)
+    valor_raw = (request.form.get('valor_personalizado') or '').strip()
+
+    if not valor_raw:
+        agendamento.valor_personalizado = None
+        db.session.commit()
+        flash(
+            f'Valor personalizado removido para {agendamento.cliente_nome}; '
+            f'voltou ao valor padrão do serviço.',
+            'info'
+        )
+        return redirect(url_for('admin'))
+
+    novo_valor = extrair_valor_moeda(valor_raw)
+    if novo_valor <= 0:
+        flash(
+            'Informe um valor maior que zero (ex: 120,00) ou deixe em branco para usar o valor padrão.',
+            'warning'
+        )
+        return redirect(url_for('admin'))
+
+    agendamento.valor_personalizado = novo_valor
+    db.session.commit()
+    flash(
+        f'Valor do atendimento de {agendamento.cliente_nome} atualizado para {formatar_real_br(novo_valor)}!',
+        'success'
+    )
+    return redirect(url_for('admin'))
 
 
 @app.route('/admin/contas-receber/adicionar', methods=['POST'])
@@ -959,14 +1095,24 @@ def admin_upload():
         return redirect(url_for('admin'))
 
     ext = arquivo.filename.rsplit('.', 1)[-1].lower() if '.' in arquivo.filename else ''
-    nome_unico = f"{uuid.uuid4().hex}.{ext}"
+    id_arquivo = uuid.uuid4().hex
 
     if ext in ALLOWED_IMAGES:
-        destino = os.path.join(UPLOAD_FOTOS, nome_unico)
-        arquivo.save(destino)
+        destino_sem_ext = os.path.join(UPLOAD_FOTOS, id_arquivo)
+        try:
+            ext_validada = salvar_imagem_validada(arquivo, destino_sem_ext)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return redirect(url_for('admin'))
+
+        nome_unico = f"{id_arquivo}.{ext_validada}"
         caminho_relativo = f"uploads/fotos/{nome_unico}"
         tipo = 'foto'
     elif ext in ALLOWED_VIDEOS:
+        if not (arquivo.mimetype or '').startswith('video/'):
+            flash('Vídeo inválido.', 'danger')
+            return redirect(url_for('admin'))
+        nome_unico = f"{id_arquivo}.{ext}"
         destino = os.path.join(UPLOAD_VIDEOS, nome_unico)
         arquivo.save(destino)
         caminho_relativo = f"uploads/videos/{nome_unico}"
@@ -1137,4 +1283,4 @@ def excluir_servico(servico_id):
 if __name__ == '__main__':
     with app.app_context():
         inicializar_banco()
-    app.run(debug=True)
+    app.run(debug=os.getenv('FLASK_DEBUG', 'false').lower() == 'true')

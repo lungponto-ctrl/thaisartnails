@@ -199,6 +199,7 @@
     <div class="card-studio p-4 mb-5">
         <h5 class="fw-bold mb-3">Postar Nova Foto ou Vídeo no Site Público</h5>
         <form action="{{ url_for('admin_upload') }}" method="POST" enctype="multipart/form-data" class="row g-3 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-5">
                 <label class="form-label fw-semibold">Título / Descrição curta</label>
                 <input type="text" name="titulo" class="form-control" placeholder="Ex: Fibra de vidro almond com encapsulada">
@@ -224,6 +225,7 @@
 
         <!-- LANÇAR NOVO AGENDAMENTO PELO ADMIN (AUTONOMIA TOTAL) -->
         <form action="{{ url_for('admin_adicionar_agendamento') }}" method="POST" id="form-agendamento-admin" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-4">
                 <label class="form-label small fw-semibold">Cliente</label>
                 <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
@@ -322,7 +324,15 @@
                                 {{ ag.cliente_whatsapp }}
                             </a>
                         </td>
-                        <td data-label="Serviço">{{ ag.servico_nome }}</td>
+                        <td data-label="Serviço">
+                            <div>{{ ag.servico_nome }}</div>
+                            <small class="text-muted">
+                                Valor: <strong>{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}</strong>
+                                {% if val_info and val_info.valor_custom %}
+                                    <span class="badge text-bg-info text-dark ms-1">Ajustado</span>
+                                {% endif %}
+                            </small>
+                        </td>
                         <td data-label="Data / Hora">{{ ag.data | data_br }} às <strong>{{ ag.horario }}</strong></td>
                         <td data-label="Status">
                             {% if ag.status == 'Confirmado' %}
@@ -353,10 +363,23 @@
                                         Alerta 24h • WhatsApp
                                     </button>
                                 {% endif %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-warning text-dark btn-editar-valor-agendamento"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalEditarValorAgendamento"
+                                        data-action-url="{{ url_for('editar_valor_agendamento', agendamento_id=ag.id) }}"
+                                        data-cliente="{{ ag.cliente_nome }}"
+                                        data-servico="{{ ag.servico_nome }}"
+                                        data-valor-atual="{{ val_info.valor_custom_input if val_info else '' }}"
+                                        data-valor-calculado="{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}">
+                                    Editar Valor
+                                </button>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Confirmado') }}" method="POST">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-success">Confirmar</button>
                                 </form>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Concluido') }}" method="POST">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Concluir</button>
                                 </form>
                                 <button type="button"
@@ -371,6 +394,7 @@
                                     Contas a Receber
                                 </button>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Cancelado') }}" method="POST">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
                                 </form>
                             </div>
@@ -408,6 +432,7 @@
         </div>
 
         <form action="{{ url_for('adicionar_conta_receber') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-3">
                 <label class="form-label small fw-semibold">Cliente</label>
                 <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
@@ -485,10 +510,12 @@
                                 {% endif %}
                                 {% if c.status != 'Pago' %}
                                     <form action="{{ url_for('pagar_conta_receber', conta_id=c.id) }}" method="POST">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn btn-sm btn-primary">Marcar Pago</button>
                                     </form>
                                 {% endif %}
                                 <form action="{{ url_for('excluir_conta_receber', conta_id=c.id) }}" method="POST" onsubmit="return confirm('Deseja excluir este registro de Contas a Receber?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
                                 </form>
                             </div>
@@ -504,11 +531,43 @@
         </div>
     </div>
 
+    <!-- MODAL EDITAR VALOR DO AGENDAMENTO -->
+    <div class="modal fade" id="modalEditarValorAgendamento" tabindex="-1" aria-labelledby="modalEditarValorAgendamentoLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="formEditarValorAgendamento" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="modalEditarValorAgendamentoLabel">Editar Valor do Atendimento</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-1"><strong>Cliente:</strong> <span id="evClienteNome"></span></p>
+                        <p class="mb-2"><strong>Serviço(s):</strong> <span id="evServicoNome"></span></p>
+                        <p class="small text-muted mb-3">
+                            Valor atual exibido: <strong id="evValorCalculado"></strong>.
+                            Deixe em branco e salve para voltar ao valor padrão do catálogo.
+                        </p>
+                        <div>
+                            <label class="form-label small fw-semibold">Novo Valor (R$)</label>
+                            <input type="text" name="valor_personalizado" id="evValorInput" class="form-control form-control-sm" placeholder="Ex: 120,00">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-studio btn-sm">Salvar Valor</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL PUXAR AGENDAMENTO PARA CONTAS A RECEBER -->
     <div class="modal fade" id="modalContaReceber" tabindex="-1" aria-labelledby="modalContaReceberLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <form action="{{ url_for('adicionar_conta_receber') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold" id="modalContaReceberLabel">Enviar Atendimento para Contas a Receber</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
@@ -583,6 +642,7 @@
         </div>
 
         <form action="{{ url_for('adicionar_bloqueio') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-3">
                 <label class="form-label small fw-semibold">Data</label>
                 <input type="date" name="data" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
@@ -646,6 +706,7 @@
                         <td data-label="Motivo" class="text-muted small">{{ b.motivo or 'Indisponível' }}</td>
                         <td data-label="Ação" class="text-end">
                             <form action="{{ url_for('excluir_bloqueio', bloqueio_id=b.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deseja desbloquear este horário?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">Desbloquear</button>
                             </form>
                         </td>
@@ -665,6 +726,7 @@
         <h5 class="fw-bold mb-3">Gerenciar Serviços e Valores</h5>
 
         <form action="{{ url_for('adicionar_servico') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-5">
                 <label class="form-label small fw-semibold">Novo Serviço</label>
                 <input type="text" name="nome" class="form-control form-control-sm" placeholder="Ex: Blindagem de Diamante" required>
@@ -707,9 +769,11 @@
                         <td data-label="Ações" class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <form id="form-servico-{{ s.id }}" action="{{ url_for('editar_servico', servico_id=s.id) }}" method="POST">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-success">Salvar</button>
                                 </form>
                                 <form action="{{ url_for('excluir_servico', servico_id=s.id) }}" method="POST" onsubmit="return confirm('Deseja excluir este serviço?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
                                 </form>
                             </div>
@@ -737,6 +801,7 @@
                         <p class="small fw-semibold mb-1 text-truncate">{{ item.titulo }}</p>
                     </div>
                     <form action="{{ url_for('excluir_midia', midia_id=item.id) }}" method="POST" onsubmit="return confirm('Deseja remover este item da galeria?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-danger w-100">Excluir</button>
                     </form>
                 </div>
@@ -824,6 +889,28 @@
                         }
                     }
                 }
+            });
+        }
+
+        const modalEditarValor = document.getElementById('modalEditarValorAgendamento');
+        if (modalEditarValor) {
+            modalEditarValor.addEventListener('show.bs.modal', function (event) {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const actionUrl = trigger.getAttribute('data-action-url') || '';
+                const cliente = trigger.getAttribute('data-cliente') || '';
+                const servico = trigger.getAttribute('data-servico') || '';
+                const valorAtual = trigger.getAttribute('data-valor-atual') || '';
+                const valorCalculado = trigger.getAttribute('data-valor-calculado') || 'R$ 0,00';
+
+                const formEv = document.getElementById('formEditarValorAgendamento');
+                if (formEv) formEv.action = actionUrl;
+
+                document.getElementById('evClienteNome').textContent = cliente;
+                document.getElementById('evServicoNome').textContent = servico;
+                document.getElementById('evValorCalculado').textContent = valorCalculado;
+                document.getElementById('evValorInput').value = valorAtual;
             });
         }
 

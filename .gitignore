@@ -10,3 +10,7 @@ static/uploads/fotos/*
 static/uploads/videos/*
 !static/uploads/fotos/.gitkeep
 !static/uploads/videos/.gitkeep
+.env
+*.db
+instance/
+static/uploads/
