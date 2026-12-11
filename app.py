@@ -902,8 +902,32 @@ def admin():
     metricas = calcular_metricas_e_alertas_admin(todos_agendamentos, servicos, todas_contas)
     contas_info = processar_contas_receber_admin()
 
+    mapa_servicos_cal = {s.nome: s for s in servicos}
+    valores_cal = metricas.get('valores_agendamentos', {})
+    agendamentos_calendario_json = []
+
+    for ag in todos_agendamentos:
+        data_iso = normalizar_data_iso(ag.data) or (ag.data or '').strip()
+        val_info = valores_cal.get(ag.id)
+        if val_info:
+            valor_fmt = val_info.get('valor_fmt', 'R$ 0,00')
+        else:
+            valor_fmt = formatar_real_br(obter_valor_agendamento(ag, mapa_servicos_cal))
+
+        agendamentos_calendario_json.append({
+            'id': ag.id,
+            'cliente_nome': ag.cliente_nome or '',
+            'cliente_whatsapp': ag.cliente_whatsapp or '',
+            'servico_nome': ag.servico_nome or '',
+            'data': data_iso,
+            'horario': (ag.horario or '').strip(),
+            'status': (ag.status or 'Pendente').strip(),
+            'valor_fmt': valor_fmt,
+        })
+
     return render_template(
         'admin.html',
+        agendamentos_calendario_json=agendamentos_calendario_json,
         agendamentos=agendamentos,
         agendamentos_concluidos=agendamentos_concluidos,
         abrir_concluidos=abrir_concluidos,
