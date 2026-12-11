@@ -43,6 +43,17 @@
         font-weight: 700;
     }
 
+    .card-concluidos-clicavel {
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card-concluidos-clicavel:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0.25rem 0.75rem rgba(13, 110, 253, 0.15);
+        border-color: #0d6efd !important;
+    }
+
     @media (max-width: 768px) {
         .table-mobile-cards table,
         .table-mobile-cards thead,
@@ -126,6 +137,7 @@
         <a id="btn-enviar-wa-confirmacao"
            href="{{ whatsapp_confirmacao_url }}"
            target="_blank"
+           rel="noopener noreferrer"
            class="btn btn-sm btn-success fw-semibold">
             Enviar Confirmação no WhatsApp
         </a>
@@ -167,10 +179,18 @@
                     </div>
 
                     <div class="col-sm-6">
-                        <div class="border rounded-3 p-3 h-100">
-                            <div class="small text-muted fw-semibold">Clientes Atendidas</div>
+                        <div class="border rounded-3 p-3 h-100 card-concluidos-clicavel"
+                             role="button"
+                             tabindex="0"
+                             data-bs-toggle="modal"
+                             data-bs-target="#modalConcluidos"
+                             title="Clique para ver e editar os atendimentos concluídos">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="small text-muted fw-semibold">Clientes Atendidas</span>
+                                <span class="badge text-bg-primary">Ver / Editar</span>
+                            </div>
                             <div class="fs-4 fw-bold text-dark mt-1">{{ total_atendidas or 0 }}</div>
-                            <small class="text-muted">Status: Concluído</small>
+                            <small class="text-primary fw-semibold">Clique para abrir concluídos</small>
                         </div>
                     </div>
 
@@ -320,7 +340,7 @@
                         </td>
                         <td data-label="WhatsApp">
                             <a href="https://wa.me/55{{ ag.cliente_whatsapp | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') }}"
-                               target="_blank" class="text-decoration-none">
+                               target="_blank" rel="noopener noreferrer" class="text-decoration-none">
                                 {{ ag.cliente_whatsapp }}
                             </a>
                         </td>
@@ -371,7 +391,8 @@
                                         data-cliente="{{ ag.cliente_nome }}"
                                         data-servico="{{ ag.servico_nome }}"
                                         data-valor-atual="{{ val_info.valor_custom_input if val_info else '' }}"
-                                        data-valor-calculado="{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}">
+                                        data-valor-calculado="{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}"
+                                        data-voltar-concluidos="0">
                                     Editar Valor
                                 </button>
                                 <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Confirmado') }}" method="POST">
@@ -531,12 +552,157 @@
         </div>
     </div>
 
+    <!-- MODAL ATENDIMENTOS CONCLUÍDOS -->
+    <div class="modal fade" id="modalConcluidos" tabindex="-1" aria-labelledby="modalConcluidosLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold" id="modalConcluidosLabel">
+                        Atendimentos Concluídos ({{ agendamentos_concluidos|length if agendamentos_concluidos else 0 }})
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Consulte os atendimentos já concluídos, ajuste o valor cobrado ou edite serviço, data, horário e status caso precise.
+                    </p>
+
+                    <div class="table-responsive table-mobile-cards">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Cliente</th>
+                                    <th>WhatsApp</th>
+                                    <th>Serviço</th>
+                                    <th>Data / Hora</th>
+                                    <th>Valor</th>
+                                    <th class="text-end">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ag in agendamentos_concluidos %}
+                                {% set val_info = valores_agendamentos.get(ag.id) if valores_agendamentos else None %}
+                                <tr>
+                                    <td data-label="Cliente" class="fw-semibold">{{ ag.cliente_nome }}</td>
+                                    <td data-label="WhatsApp">
+                                        <a href="https://wa.me/55{{ ag.cliente_whatsapp | replace('(', '') | replace(')', '') | replace('-', '') | replace(' ', '') }}"
+                                           target="_blank" rel="noopener noreferrer" class="text-decoration-none">
+                                            {{ ag.cliente_whatsapp }}
+                                        </a>
+                                    </td>
+                                    <td data-label="Serviço">{{ ag.servico_nome }}</td>
+                                    <td data-label="Data / Hora">{{ ag.data | data_br }} às <strong>{{ ag.horario }}</strong></td>
+                                    <td data-label="Valor">
+                                        <strong>{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}</strong>
+                                        {% if val_info and val_info.valor_custom %}
+                                            <span class="badge text-bg-info text-dark ms-1">Ajustado</span>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Ações" class="text-end">
+                                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-warning text-dark btn-editar-valor-agendamento"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalEditarValorAgendamento"
+                                                    data-action-url="{{ url_for('editar_valor_agendamento', agendamento_id=ag.id) }}"
+                                                    data-cliente="{{ ag.cliente_nome }}"
+                                                    data-servico="{{ ag.servico_nome }}"
+                                                    data-valor-atual="{{ val_info.valor_custom_input if val_info else '' }}"
+                                                    data-valor-calculado="{{ val_info.valor_fmt if val_info else 'R$ 0,00' }}"
+                                                    data-voltar-concluidos="1">
+                                                Editar Valor
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-primary btn-editar-detalhes-concluido"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalEditarDetalhesAgendamento"
+                                                    data-action-url="{{ url_for('editar_detalhes_agendamento', agendamento_id=ag.id) }}"
+                                                    data-cliente="{{ ag.cliente_nome }}"
+                                                    data-servico="{{ ag.servico_nome }}"
+                                                    data-data="{{ ag.data }}"
+                                                    data-horario="{{ ag.horario }}"
+                                                    data-valor-atual="{{ val_info.valor_custom_input if val_info else '' }}"
+                                                    data-status="{{ ag.status }}">
+                                                Editar Detalhes
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-4">Nenhum atendimento concluído registrado ainda.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR DETALHES DO AGENDAMENTO (CONCLUÍDOS / GERAL) -->
+    <div class="modal fade" id="modalEditarDetalhesAgendamento" tabindex="-1" aria-labelledby="modalEditarDetalhesAgendamentoLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="formEditarDetalhesAgendamento" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="voltar_concluidos" value="1">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="modalEditarDetalhesAgendamentoLabel">Editar Detalhes do Atendimento</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2"><strong>Cliente:</strong> <span id="edClienteNome"></span></p>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Serviço(s)</label>
+                            <input type="text" name="servico_nome" id="edServicoNome" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Data</label>
+                                <input type="date" name="data" id="edData" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Horário</label>
+                                <input type="text" name="horario" id="edHorario" list="lista-horarios-admin" class="form-control form-control-sm" required>
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Valor Personalizado (R$)</label>
+                                <input type="text" name="valor_personalizado" id="edValorPersonalizado" class="form-control form-control-sm" placeholder="Vazio = padrão">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Status</label>
+                                <select name="status" id="edStatus" class="form-select form-select-sm">
+                                    <option value="Concluido">Concluído</option>
+                                    <option value="Confirmado">Confirmado</option>
+                                    <option value="Pendente">Pendente</option>
+                                    <option value="Cancelado">Cancelado</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-studio btn-sm">Salvar Alterações</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL EDITAR VALOR DO AGENDAMENTO -->
     <div class="modal fade" id="modalEditarValorAgendamento" tabindex="-1" aria-labelledby="modalEditarValorAgendamentoLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <form id="formEditarValorAgendamento" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="voltar_concluidos" id="evVoltarConcluidos" value="0">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold" id="modalEditarValorAgendamentoLabel">Editar Valor do Atendimento</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
@@ -903,6 +1069,7 @@
                 const servico = trigger.getAttribute('data-servico') || '';
                 const valorAtual = trigger.getAttribute('data-valor-atual') || '';
                 const valorCalculado = trigger.getAttribute('data-valor-calculado') || 'R$ 0,00';
+                const voltarConcluidos = trigger.getAttribute('data-voltar-concluidos') || '0';
 
                 const formEv = document.getElementById('formEditarValorAgendamento');
                 if (formEv) formEv.action = actionUrl;
@@ -911,6 +1078,33 @@
                 document.getElementById('evServicoNome').textContent = servico;
                 document.getElementById('evValorCalculado').textContent = valorCalculado;
                 document.getElementById('evValorInput').value = valorAtual;
+                document.getElementById('evVoltarConcluidos').value = voltarConcluidos;
+            });
+        }
+
+        const modalEditarDetalhes = document.getElementById('modalEditarDetalhesAgendamento');
+        if (modalEditarDetalhes) {
+            modalEditarDetalhes.addEventListener('show.bs.modal', function (event) {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const actionUrl = trigger.getAttribute('data-action-url') || '';
+                const cliente = trigger.getAttribute('data-cliente') || '';
+                const servico = trigger.getAttribute('data-servico') || '';
+                const data = trigger.getAttribute('data-data') || '';
+                const horario = trigger.getAttribute('data-horario') || '';
+                const valorAtual = trigger.getAttribute('data-valor-atual') || '';
+                const status = trigger.getAttribute('data-status') || 'Concluido';
+
+                const formEd = document.getElementById('formEditarDetalhesAgendamento');
+                if (formEd) formEd.action = actionUrl;
+
+                document.getElementById('edClienteNome').textContent = cliente;
+                document.getElementById('edServicoNome').value = servico;
+                document.getElementById('edData').value = data;
+                document.getElementById('edHorario').value = horario;
+                document.getElementById('edValorPersonalizado').value = valorAtual;
+                document.getElementById('edStatus').value = status;
             });
         }
 
@@ -960,6 +1154,14 @@
                 btnCancelar.classList.toggle('disabled', !cancelarUrl);
             });
         }
+
+        {% if abrir_concluidos %}
+        const modalConcluidosEl = document.getElementById('modalConcluidos');
+        if (modalConcluidosEl && typeof bootstrap !== 'undefined') {
+            const modalConcluidosInst = bootstrap.Modal.getOrCreateInstance(modalConcluidosEl);
+            modalConcluidosInst.show();
+        }
+        {% endif %}
     });
 </script>
 {% endblock %}

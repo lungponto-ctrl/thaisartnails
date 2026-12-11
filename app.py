@@ -886,6 +886,13 @@ def admin():
         .order_by(Agendamento.data.asc(), Agendamento.horario.asc())
         .all()
     )
+    agendamentos_concluidos = (
+        Agendamento.query
+        .filter(Agendamento.status == 'Concluido')
+        .order_by(Agendamento.data.desc(), Agendamento.horario.desc())
+        .all()
+    )
+    abrir_concluidos = request.args.get('abrir_concluidos', '').strip() in ('1', 'true', 'sim')
     midias = Midia.query.order_by(Midia.id.desc()).all()
     servicos = Servico.query.order_by(Servico.id.asc()).all()
     bloqueios = BloqueioHorario.query.order_by(BloqueioHorario.data.asc(), BloqueioHorario.horario.asc()).all()
@@ -898,6 +905,8 @@ def admin():
     return render_template(
         'admin.html',
         agendamentos=agendamentos,
+        agendamentos_concluidos=agendamentos_concluidos,
+        abrir_concluidos=abrir_concluidos,
         midias=midias,
         servicos=servicos,
         bloqueios=bloqueios,
@@ -916,6 +925,8 @@ def admin():
 def editar_valor_agendamento(agendamento_id):
     agendamento = Agendamento.query.get_or_404(agendamento_id)
     valor_raw = (request.form.get('valor_personalizado') or '').strip()
+    voltar_concluidos = (request.form.get('voltar_concluidos') or '').strip() in ('1', 'true', 'sim')
+    destino = url_for('admin', abrir_concluidos=1) if voltar_concluidos else url_for('admin')
 
     if not valor_raw:
         agendamento.valor_personalizado = None
@@ -925,7 +936,7 @@ def editar_valor_agendamento(agendamento_id):
             f'voltou ao valor padrão do serviço.',
             'info'
         )
-        return redirect(url_for('admin'))
+        return redirect(destino)
 
     novo_valor = extrair_valor_moeda(valor_raw)
     if novo_valor <= 0:
@@ -933,7 +944,7 @@ def editar_valor_agendamento(agendamento_id):
             'Informe um valor maior que zero (ex: 120,00) ou deixe em branco para usar o valor padrão.',
             'warning'
         )
-        return redirect(url_for('admin'))
+        return redirect(destino)
 
     agendamento.valor_personalizado = novo_valor
     db.session.commit()
@@ -941,7 +952,54 @@ def editar_valor_agendamento(agendamento_id):
         f'Valor do atendimento de {agendamento.cliente_nome} atualizado para {formatar_real_br(novo_valor)}!',
         'success'
     )
-    return redirect(url_for('admin'))
+    return redirect(destino)
+
+
+@app.route('/admin/agendamento/<int:agendamento_id>/editar-detalhes', methods=['POST'])
+@login_required
+def editar_detalhes_agendamento(agendamento_id):
+    """Permite editar serviço, data, horário, valor ou status de um atendimento (incluindo concluídos)."""
+    agendamento = Agendamento.query.get_or_404(agendamento_id)
+    voltar_concluidos = (request.form.get('voltar_concluidos') or '').strip() in ('1', 'true', 'sim')
+
+    servicos_cadastrados = Servico.query.order_by(Servico.id.asc()).all()
+    servico_novo = resolver_servicos_selecionados(request.form, servicos_cadastrados)
+    data_raw = (request.form.get('data') or '').strip()
+    horario_novo = (request.form.get('horario') or '').strip()
+    status_novo = (request.form.get('status') or '').strip()
+    valor_raw = request.form.get('valor_personalizado')
+
+    if servico_novo:
+        agendamento.servico_nome = servico_novo
+
+    if data_raw:
+        if not data_valida_agendamento(data_raw):
+            flash('Informe uma data válida com ano completo (ex: 11/12/2026).', 'warning')
+            return redirect(url_for('admin', abrir_concluidos=1) if voltar_concluidos else url_for('admin'))
+        agendamento.data = normalizar_data_iso(data_raw)
+
+    if horario_novo:
+        agendamento.horario = horario_novo
+
+    if valor_raw is not None:
+        valor_limpo = valor_raw.strip()
+        if not valor_limpo:
+            agendamento.valor_personalizado = None
+        else:
+            novo_valor = extrair_valor_moeda(valor_limpo)
+            if novo_valor <= 0:
+                flash('Informe um valor maior que zero ou deixe em branco para usar o valor padrão.', 'warning')
+                return redirect(url_for('admin', abrir_concluidos=1) if voltar_concluidos else url_for('admin'))
+            agendamento.valor_personalizado = novo_valor
+
+    if status_novo in ['Pendente', 'Confirmado', 'Concluido', 'Cancelado', 'Aguardando Pagamento']:
+        agendamento.status = status_novo
+
+    db.session.commit()
+    flash(f'Atendimento de {agendamento.cliente_nome} atualizado com sucesso!', 'success')
+
+    manter_modal = voltar_concluidos and agendamento.status == 'Concluido'
+    return redirect(url_for('admin', abrir_concluidos=1) if manter_modal else url_for('admin'))
 
 
 @app.route('/admin/contas-receber/adicionar', methods=['POST'])
