@@ -281,8 +281,12 @@ def calcular_duracao_servicos_texto(servico_texto, servicos_cadastrados):
     partes = [p.strip() for p in servico_texto.split(' + ') if p.strip()]
     total = 0
     for parte in partes:
-        nome_limpo = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
-        total += mapa_duracoes.get(nome_limpo, 60)
+        nome_exato = parte.strip().lower()
+        nome_sem_parenteses = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
+        if nome_exato in mapa_duracoes:
+            total += mapa_duracoes[nome_exato]
+        else:
+            total += mapa_duracoes.get(nome_sem_parenteses, 60)
     return total if total > 0 else 60
 
 
@@ -329,9 +333,13 @@ def obter_valor_agendamento(agendamento, mapa_servicos=None):
     total = 0.0
 
     for parte in partes:
-        nome_limpo = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
-        if mapa_servicos and nome_limpo in mapa_servicos and mapa_servicos[nome_limpo] > 0:
-            total += mapa_servicos[nome_limpo]
+        nome_exato = parte.strip().lower()
+        nome_sem_parenteses = re.sub(r'\s*\([^)]*\)\s*$', '', parte).strip().lower()
+
+        if mapa_servicos and nome_exato in mapa_servicos and mapa_servicos[nome_exato] > 0:
+            total += mapa_servicos[nome_exato]
+        elif mapa_servicos and nome_sem_parenteses in mapa_servicos and mapa_servicos[nome_sem_parenteses] > 0:
+            total += mapa_servicos[nome_sem_parenteses]
         else:
             total += extrair_valor_moeda(parte)
 
@@ -404,7 +412,6 @@ def buscar_pendencia_aberta(nome, whatsapp):
 
         mesmo_fone = bool(fone_limpo and fone_conta and fone_limpo == fone_conta)
         mesmo_nome = bool(nome_norm and nome_conta and nome_norm == nome_conta)
-
         if mesmo_fone or mesmo_nome:
             return conta
     return None
@@ -902,7 +909,7 @@ def admin():
     metricas = calcular_metricas_e_alertas_admin(todos_agendamentos, servicos, todas_contas)
     contas_info = processar_contas_receber_admin()
 
-    mapa_servicos_cal = {s.nome: s for s in servicos}
+    mapa_servicos_cal = {s.nome.strip().lower(): extrair_valor_moeda(s.preco) for s in servicos}
     valores_cal = metricas.get('valores_agendamentos', {})
     agendamentos_calendario_json = []
 
@@ -911,8 +918,10 @@ def admin():
         val_info = valores_cal.get(ag.id)
         if val_info:
             valor_fmt = val_info.get('valor_fmt', 'R$ 0,00')
+            valor_custom_input = val_info.get('valor_custom_input', '')
         else:
             valor_fmt = formatar_real_br(obter_valor_agendamento(ag, mapa_servicos_cal))
+            valor_custom_input = ''
 
         agendamentos_calendario_json.append({
             'id': ag.id,
@@ -923,6 +932,10 @@ def admin():
             'horario': (ag.horario or '').strip(),
             'status': (ag.status or 'Pendente').strip(),
             'valor_fmt': valor_fmt,
+            'valor_custom_input': valor_custom_input,
+            'editar_valor_url': url_for('editar_valor_agendamento', agendamento_id=ag.id),
+            'editar_detalhes_url': url_for('editar_detalhes_agendamento', agendamento_id=ag.id),
+            'excluir_url': url_for('excluir_agendamento', agendamento_id=ag.id),
         })
 
     return render_template(
@@ -1024,6 +1037,17 @@ def editar_detalhes_agendamento(agendamento_id):
 
     manter_modal = voltar_concluidos and agendamento.status == 'Concluido'
     return redirect(url_for('admin', abrir_concluidos=1) if manter_modal else url_for('admin'))
+
+
+@app.route('/admin/agendamento/<int:agendamento_id>/excluir', methods=['POST'])
+@login_required
+def excluir_agendamento(agendamento_id):
+    agendamento = Agendamento.query.get_or_404(agendamento_id)
+    ContaReceber.query.filter_by(agendamento_id=agendamento.id).delete(synchronize_session=False)
+    db.session.delete(agendamento)
+    db.session.commit()
+    flash(f'Agendamento de {agendamento.cliente_nome} excluído com sucesso.', 'info')
+    return redirect(url_for('admin'))
 
 
 @app.route('/admin/contas-receber/adicionar', methods=['POST'])

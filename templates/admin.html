@@ -436,6 +436,19 @@
                                         </button>
                                     {% endif %}
                                     <button type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalEditarDetalhesAgendamento"
+                                            data-action-url="{{ url_for('editar_detalhes_agendamento', agendamento_id=ag.id) }}"
+                                            data-cliente="{{ ag.cliente_nome }}"
+                                            data-servico="{{ ag.servico_nome }}"
+                                            data-data="{{ ag.data }}"
+                                            data-horario="{{ ag.horario }}"
+                                            data-valor-atual="{{ val_info.valor_custom_input if val_info else '' }}"
+                                            data-status="{{ ag.status }}">
+                                        Editar
+                                    </button>
+                                    <button type="button"
                                             class="btn btn-sm btn-outline-warning text-dark btn-editar-valor-agendamento"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalEditarValorAgendamento"
@@ -469,6 +482,12 @@
                                     <form action="{{ url_for('atualizar_agendamento', agendamento_id=ag.id, novo_status='Cancelado') }}" method="POST">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+                                    </form>
+                                    <form action="{{ url_for('excluir_agendamento', agendamento_id=ag.id) }}"
+                                          method="POST"
+                                          onsubmit="return confirm('Deseja realmente excluir este agendamento?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
                                     </form>
                                 </div>
                             </td>
@@ -579,6 +598,15 @@
     if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || '';
     const [a, m, d] = isoStr.split('-');
     return `${d}/${m}/${a}`;
+  }
+
+  function escaparHtmlAttr(valor) {
+    return String(valor ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
   function alternarVisaoAgenda(visao) {
@@ -696,18 +724,40 @@
         ag.status === 'Cancelado' ? 'danger' : 'warning text-dark';
 
       const urlConcluir = `/admin/agendamento/${ag.id}/Concluido`;
+      const urlEditarDetalhes = ag.editar_detalhes_url || `/admin/agendamento/${ag.id}/editar-detalhes`;
+      const urlExcluir = ag.excluir_url || `/admin/agendamento/${ag.id}/excluir`;
 
       return `
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white border rounded-2 p-2 mb-2">
           <div>
-            <span class="badge bg-dark me-1">${ag.horario || '--:--'}</span>
-            <strong>${ag.cliente_nome}</strong>
-            <span class="badge bg-${statusCor} ms-1">${ag.status}</span>
-            <div class="small text-muted mt-1">${ag.servico_nome} ${ag.valor_fmt ? '• ' + ag.valor_fmt : ''}</div>
+            <span class="badge bg-dark me-1">${escaparHtmlAttr(ag.horario || '--:--')}</span>
+            <strong>${escaparHtmlAttr(ag.cliente_nome)}</strong>
+            <span class="badge bg-${statusCor} ms-1">${escaparHtmlAttr(ag.status)}</span>
+            <div class="small text-muted mt-1">${escaparHtmlAttr(ag.servico_nome)} ${ag.valor_fmt ? '• ' + escaparHtmlAttr(ag.valor_fmt) : ''}</div>
           </div>
-          <div class="d-flex gap-1">
+          <div class="d-flex flex-wrap gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modalEditarDetalhesAgendamento"
+                    data-action-url="${escaparHtmlAttr(urlEditarDetalhes)}"
+                    data-cliente="${escaparHtmlAttr(ag.cliente_nome)}"
+                    data-servico="${escaparHtmlAttr(ag.servico_nome)}"
+                    data-data="${escaparHtmlAttr(ag.data || '')}"
+                    data-horario="${escaparHtmlAttr(ag.horario || '')}"
+                    data-valor-atual="${escaparHtmlAttr(ag.valor_custom_input || '')}"
+                    data-status="${escaparHtmlAttr(ag.status || 'Confirmado')}">
+              Editar
+            </button>
+            <form method="POST"
+                  action="${escaparHtmlAttr(urlExcluir)}"
+                  class="d-inline"
+                  onsubmit="return confirm('Deseja realmente excluir este agendamento?');">
+              <input type="hidden" name="csrf_token" value="${CSRF_TOKEN_ADMIN}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
+            </form>
             ${ag.status !== 'Concluido' ? `
-              <form method="POST" action="${urlConcluir}" class="d-inline">
+              <form method="POST" action="${escaparHtmlAttr(urlConcluir)}" class="d-inline">
                 <input type="hidden" name="csrf_token" value="${CSRF_TOKEN_ADMIN}">
                 <button type="submit" class="btn btn-sm btn-outline-success">Concluir</button>
               </form>
@@ -718,129 +768,10 @@
     }).join('');
   }
 
-  document.addEventListener('DOMContentLoaded', renderizarCalendarioAdmin);
+  document.addEventListener('DOMContentLoaded', function () {
+    renderizarCalendarioAdmin();
+  });
 </script>
-
-    <!-- CONTAS A RECEBER (LANÇAMENTO AVULSO OU PUXADO DE AGENDAMENTO) -->
-    <div id="contas-receber" class="card-studio p-4 mb-5">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <div>
-                <h5 class="fw-bold mb-1">Contas a Receber</h5>
-                <small class="text-muted">
-                    Registre atendimentos pagos depois ou puxe de um agendamento. Clientes com conta <strong>Em aberto</strong> não conseguem agendar novamente pelo site.
-                </small>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <div class="border rounded-3 px-3 py-2 bg-light">
-                    <div class="small text-muted fw-semibold">Total a Receber</div>
-                    <div class="fs-6 fw-bold text-warning">{{ total_a_receber_fmt or 'R$ 0,00' }}</div>
-                </div>
-                <div class="border rounded-3 px-3 py-2 {% if qtd_contas_vencidas and qtd_contas_vencidas > 0 %}alerta-vencido-piscando{% else %}bg-light{% endif %}">
-                    <div class="small fw-semibold">Vencido ({{ qtd_contas_vencidas or 0 }})</div>
-                    <div class="fs-6 fw-bold">{{ total_vencido_fmt or 'R$ 0,00' }}</div>
-                </div>
-            </div>
-        </div>
-
-        <form action="{{ url_for('adicionar_conta_receber') }}" method="POST" class="row g-2 align-items-end mb-4 pb-3 border-bottom">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Cliente</label>
-                <input type="text" name="cliente_nome" class="form-control form-control-sm" placeholder="Nome da cliente" required>
-            </div>
-
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Telefone / WhatsApp</label>
-                <input type="text" name="cliente_whatsapp" class="form-control form-control-sm" placeholder="(31) 99999-9999" required>
-            </div>
-
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Valor (R$)</label>
-                <input type="text" name="valor" class="form-control form-control-sm" placeholder="Ex: 85,00" required>
-            </div>
-
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Data Prevista</label>
-                <input type="date" name="data_prevista" class="form-control form-control-sm" min="2026-01-01" max="2035-12-31" required>
-            </div>
-
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Referência / Serviço</label>
-                <input type="text" name="descricao" class="form-control form-control-sm" placeholder="Opcional">
-            </div>
-
-            <div class="col-md-1">
-                <button type="submit" class="btn btn-studio btn-sm w-100">Salvar</button>
-            </div>
-        </form>
-
-        <div class="table-responsive table-mobile-cards">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Cliente</th>
-                        <th>Telefone</th>
-                        <th>Valor</th>
-                        <th>Data Prevista</th>
-                        <th>Referência</th>
-                        <th>Status</th>
-                        <th class="text-end">Ações</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in contas_receber %}
-                    {% set c = item.obj %}
-                    <tr class="{{ 'alerta-vencido-piscando' if item.vencido else '' }}">
-                        <td data-label="Cliente">
-                            <span>
-                                {{ c.cliente_nome }}
-                                {% if item.vencido %}
-                                    <span class="badge text-bg-dark ms-1">VENCIDA!</span>
-                                {% endif %}
-                            </span>
-                        </td>
-                        <td data-label="Telefone">{{ c.cliente_whatsapp }}</td>
-                        <td data-label="Valor">{{ item.valor_fmt }}</td>
-                        <td data-label="Data Prevista">{{ c.data_prevista | data_br }}</td>
-                        <td data-label="Referência" class="small">{{ c.descricao or '—' }}</td>
-                        <td data-label="Status">
-                            {% if c.status == 'Pago' %}
-                                <span class="badge text-bg-success">Pago{% if c.data_pagamento %} ({{ c.data_pagamento | data_br }}){% endif %}</span>
-                            {% elif item.vencido %}
-                                <span class="badge text-bg-danger">Em aberto • Vencido</span>
-                            {% else %}
-                                <span class="badge text-bg-warning text-dark">Em aberto</span>
-                            {% endif %}
-                        </td>
-                        <td data-label="Ações" class="text-end">
-                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
-                                {% if c.status == 'Em aberto' and item.wa_cobranca_url %}
-                                    <a href="{{ item.wa_cobranca_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success">
-                                        WhatsApp
-                                    </a>
-                                {% endif %}
-                                {% if c.status != 'Pago' %}
-                                    <form action="{{ url_for('pagar_conta_receber', conta_id=c.id) }}" method="POST">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                        <button type="submit" class="btn btn-sm btn-primary">Marcar Pago</button>
-                                    </form>
-                                {% endif %}
-                                <form action="{{ url_for('excluir_conta_receber', conta_id=c.id) }}" method="POST" onsubmit="return confirm('Deseja excluir este registro de Contas a Receber?');">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Excluir</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="7" class="text-center text-muted py-3">Nenhuma conta a receber cadastrada no momento.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
 
     <!-- MODAL ATENDIMENTOS CONCLUÍDOS -->
     <div class="modal fade" id="modalConcluidos" tabindex="-1" aria-labelledby="modalConcluidosLabel" aria-hidden="true">
